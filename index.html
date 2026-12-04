@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>AnchorWatch</title>
+  <meta name="description" content="Alarme de mouillage GPS, hors ligne.">
+  <meta name="theme-color" content="#0b1726">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AnchorWatch">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ═════ Accueil ═════ -->
+  <main id="screen-home" class="screen">
+    <header class="topbar">
+      <h1>⚓ AnchorWatch</h1>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-go="log" aria-label="Journal">📒</button>
+        <button class="icon-btn" data-go="settings" aria-label="Réglages">⚙️</button>
+      </div>
+    </header>
+    <section class="card" id="gps-card">
+      <div class="row between">
+        <span class="label">GPS</span>
+        <span id="gps-status" class="pill">Recherche…</span>
+      </div>
+      <div id="gps-detail" class="muted small">Autorisez la localisation quand Safari la demande.</div>
+    </section>
+    <div id="install-hint" class="card hint hidden">
+      Pour l'installer : touchez <b>Partager</b> <span aria-hidden="true">⬆︎</span> puis
+      <b>« Sur l'écran d'accueil »</b>. L'app fonctionne ensuite hors ligne.
+    </div>
+    <button id="btn-drop" class="big-btn primary">⚓ Mouiller l'ancre</button>
+    <p class="muted small center">
+      Pendant la surveillance, gardez l'app <b>ouverte, au premier plan, écran allumé</b>
+      et l'iPhone branché.
+    </p>
+  </main>
+
+  <!-- ═════ Mouillage ═════ -->
+  <main id="screen-drop" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" id="drop-cancel">Annuler</button>
+      <h2>Mouillage</h2>
+      <span class="spacer"></span>
+    </header>
+    <div class="radar-wrap"><canvas id="radar-drop" class="radar"></canvas>
+      <div class="radar-hint">Faites glisser pour déplacer l'ancre</div>
+      <div class="nudge">
+        <button data-nudge="0,1" aria-label="Ancre 1 m au nord">▲</button>
+        <button data-nudge="-1,0" aria-label="Ancre 1 m à l'ouest">◀</button>
+        <button data-nudge="1,0" aria-label="Ancre 1 m à l'est">▶</button>
+        <button data-nudge="0,-1" aria-label="Ancre 1 m au sud">▼</button>
+      </div>
+    </div>
+    <section class="card">
+      <div class="row between"><span class="label">Heure</span><input type="time" id="drop-time"></div>
+      <div class="row between"><span class="label">Position</span><span id="drop-pos" class="mono small"></span></div>
+      <div class="row between" id="bow-row">
+        <span class="label">Cap du bateau <small class="muted">(décalage étrave <span id="bow-dist"></span> m)</small></span>
+        <span class="row gap"><input type="number" id="drop-heading" inputmode="numeric" min="0" max="359" placeholder="—" class="num">°
+          <button class="small-btn" id="btn-compass">🧭</button></span>
+      </div>
+      <button class="text-btn small" id="drop-recapture">↻ Reprendre la position GPS actuelle</button>
+    </section>
+    <section class="card">
+      <div class="row between"><span class="label">Chaîne</span>
+        <div class="stepper" data-field="rodeLength" data-step="5" data-min="0" data-max="300" data-unit="m"></div></div>
+      <div class="segmented" id="radius-mode">
+        <button data-mode="computed">Rayon calculé</button><button data-mode="manual">Rayon manuel</button>
+      </div>
+      <div id="computed-fields">
+        <div class="row between"><span class="label">Sonde (fond)</span>
+          <div class="stepper" data-field="depth" data-step="0.5" data-min="0" data-max="100" data-unit="m"></div></div>
+        <div class="row between"><span class="label">Hauteur de l'étrave</span>
+          <div class="stepper" data-field="bowHeight" data-step="0.1" data-min="0" data-max="10" data-unit="m"></div></div>
+        <div class="row between"><span class="label">Marée montante à venir</span>
+          <div class="stepper" data-field="tideRise" data-step="0.5" data-min="0" data-max="15" data-unit="m"></div></div>
+        <div class="row between"><span class="label">Marge</span>
+          <div class="stepper" data-field="marginPercent" data-step="5" data-min="0" data-max="100" data-unit="%"></div></div>
+        <div class="row between"><span class="label">Marge fixe</span>
+          <div class="stepper" data-field="fixedMargin" data-step="1" data-min="0" data-max="50" data-unit="m"></div></div>
+        <div id="radius-detail" class="muted small"></div>
+        <ul id="radius-warnings" class="warnings"></ul>
+      </div>
+      <div id="manual-fields" class="hidden">
+        <div class="row between"><span class="label">Rayon</span>
+          <div class="stepper" data-field="manualRadius" data-step="5" data-min="5" data-max="500" data-unit="m"></div></div>
+      </div>
+      <div class="row between big-line"><span>Rayon d'alarme</span><b id="drop-radius">— m</b></div>
+    </section>
+    <button id="btn-arm" class="big-btn danger">🔒 Verrouiller et surveiller</button>
+  </main>
+
+  <!-- ═════ Surveillance ═════ -->
+  <main id="screen-watch" class="screen hidden">
+    <div id="status-banner" class="status-banner">—</div>
+    <div class="radar-wrap"><canvas id="radar-watch" class="radar"></canvas>
+      <div class="radar-hint hidden" id="watch-edit-hint">Faites glisser pour déplacer l'ancre</div>
+    </div>
+    <section class="stats">
+      <div class="stat big"><span>Distance</span><b id="st-distance">—</b></div>
+      <div class="stat big"><span>Rayon</span><b id="st-radius">—</b></div>
+      <div class="stat"><span>Précision</span><b id="st-accuracy">—</b></div>
+      <div class="stat"><span>Dernière position</span><b id="st-age">—</b></div>
+      <div class="stat"><span>Max</span><b id="st-max">—</b></div>
+      <div class="stat"><span>Dérive</span><b id="st-drift">—</b></div>
+      <div class="stat"><span>Vitesse / route</span><b id="st-sog">—</b></div>
+      <div class="stat"><span>Mouillé depuis</span><b id="st-elapsed">—</b></div>
+    </section>
+    <div id="wake-warning" class="card hint hidden"></div>
+    <section id="edit-panel" class="card hidden">
+      <div class="row between"><span class="label">Rayon</span>
+        <div class="stepper" id="edit-radius" data-step="5" data-min="5" data-max="500" data-unit="m"></div></div>
+      <div class="nudge inline">
+        <span class="label">Déplacer l'ancre (1 m)</span>
+        <button data-nudge="0,1">▲</button><button data-nudge="-1,0">◀</button>
+        <button data-nudge="1,0">▶</button><button data-nudge="0,-1">▼</button>
+      </div>
+      <button class="big-btn primary" id="edit-done">🔒 Verrouiller</button>
+    </section>
+    <div class="actions">
+      <button class="btn" id="btn-edit">✏️ Modifier</button>
+      <button class="btn" id="btn-export-current">⤴︎ Exporter</button>
+      <button class="btn danger-outline" id="btn-raise">⚓ Relever l'ancre</button>
+    </div>
+  </main>
+
+  <!-- ═════ Journal ═════ -->
+  <main id="screen-log" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" data-back>‹ Retour</button><h2>Journal</h2><span class="spacer"></span>
+    </header>
+    <div id="log-list"></div>
+  </main>
+
+  <!-- ═════ Réglages ═════ -->
+  <main id="screen-settings" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" data-back>‹ Retour</button><h2>Réglages</h2><span class="spacer"></span>
+    </header>
+    <section class="card">
+      <h3>Alarme</h3>
+      <div class="row between"><label for="set-warning-on" class="label">Pré-alarme</label><input type="checkbox" id="set-warning-on"></div>
+      <div class="row between"><span class="label">Seuil de pré-alarme</span>
+        <div class="stepper" data-setting="warningPercent" data-step="5" data-min="50" data-max="95" data-unit="%"></div></div>
+      <div class="row between"><span class="label">Sourdine après acquittement</span>
+        <div class="stepper" data-setting="snoozeSeconds" data-step="30" data-min="30" data-max="600" data-unit="s"></div></div>
+      <button class="btn" id="btn-test-alarm">🔊 Tester l'alarme (5 s)</button>
+    </section>
+    <section class="card">
+      <h3>GPS</h3>
+      <div class="row between"><span class="label">Précision maximale acceptée</span>
+        <div class="stepper" data-setting="maxAccuracy" data-step="5" data-min="10" data-max="100" data-unit="m"></div></div>
+      <div class="row between"><span class="label">Alarme si pas de position pendant</span>
+        <div class="stepper" data-setting="fixLossTimeout" data-step="15" data-min="30" data-max="600" data-unit="s"></div></div>
+      <div class="row between"><span class="label">Positions hors cercle avant alarme</span>
+        <div class="stepper" data-setting="consecutive" data-step="1" data-min="1" data-max="5" data-unit=""></div></div>
+      <div class="row between"><span class="label">Distance téléphone → étrave</span>
+        <div class="stepper" data-setting="bowForward" data-step="0.5" data-min="0" data-max="30" data-unit="m"></div></div>
+    </section>
+    <section class="card">
+      <h3>Affichage</h3>
+      <div class="row between"><label for="set-night" class="label">Mode nuit (rouge)</label><input type="checkbox" id="set-night"></div>
+    </section>
+    <section class="card muted small">
+      <p>AnchorWatch Web — version <span id="app-version"></span>. Données stockées uniquement sur cet appareil.</p>
+      <button class="text-btn small" id="btn-disclaimer">Précautions d'usage</button>
+    </section>
+  </main>
+
+  <!-- ═════ Alarme ═════ -->
+  <div id="alarm" class="alarm hidden" role="alertdialog" aria-labelledby="alarm-title">
+    <div class="alarm-bell">🔔</div>
+    <h2 id="alarm-title">ALARME</h2>
+    <p id="alarm-detail"></p>
+    <div class="row center gap-lg">
+      <div class="stat big"><span>Distance</span><b id="al-distance">—</b></div>
+      <div class="stat big"><span>Rayon</span><b id="al-radius">—</b></div>
+    </div>
+    <p id="alarm-snooze" class="small"></p>
+    <button class="big-btn light" id="btn-ack">Acquitter / sourdine</button>
+    <button class="big-btn outline-light" id="btn-alarm-raise">Relever l'ancre</button>
+  </div>
+
+  <!-- ═════ Précautions ═════ -->
+  <div id="disclaimer" class="modal hidden" role="dialog" aria-labelledby="disc-title">
+    <div class="modal-box">
+      <h2 id="disc-title">⚠️ Précautions</h2>
+      <ul>
+        <li>AnchorWatch est une <b>aide</b> : elle ne remplace ni la veille, ni un bon mouillage, ni le jugement du chef de bord.</li>
+        <li>Version web : iOS <b>arrête le GPS si l'écran s'éteint ou si vous changez d'app</b>. Laissez l'app ouverte, écran allumé, iPhone branché.</li>
+        <li>Réglez le volume au maximum et testez l'alarme avant chaque nuit, mode silencieux activé et désactivé.</li>
+        <li>Le GPS d'un téléphone peut se tromper de 5 à 30 m : choisissez un rayon avec de la marge.</li>
+      </ul>
+      <button class="big-btn primary" id="btn-accept">J'ai compris</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# ⚓ AnchorWatch Web
+
+Version web de l'alarme de mouillage. Elle est **gratuite, permanente, sans compte Apple et
+fonctionne hors ligne** une fois installée. Elle reprend le moteur de l'app iOS, porté en
+JavaScript (`core.js`) et couvert par les mêmes tests.
+
+## Ce qu'elle fait
+
+- **Mouiller l'ancre** : position GPS moyennée sur 5 s, décalage téléphone → étrave (cap saisi ou
+  boussole), heure pré-remplie.
+- **Rayon** manuel, ou calculé à partir de la chaîne, de la sonde, de la hauteur d'étrave, de la
+  marée et des marges. Avertissements en cas de touage court ou de chaîne insuffisante.
+- **Ancre déplaçable** : en la faisant glisser sur le radar ou avec les flèches (1 m), puis
+  verrouillée.
+- **Surveillance** : pré-alarme (85 %) avec hystérésis, sortie confirmée par 2 positions (ou
+  immédiate si elle est certaine), alarme si la précision GPS est dégradée ou le signal perdu
+  pendant 60 s.
+- **Alarme** : sirène en boucle et écran rouge clignotant. Elle reste active jusqu'à l'acquittement,
+  avec sourdine (2 min par défaut) puis reprise si le problème persiste.
+- **Radar** hors ligne : cercle, pré-alarme, trace, précision, route. Affichage de la distance, du
+  maximum, de la dérive (m/min et temps estimé avant la limite), de la vitesse et de la durée.
+- **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**. Mode nuit rouge.
+- **Reprise automatique** de la surveillance si la page est rechargée.
+
+## ⚠️ Limites (à lire)
+
+Safari **suspend la page et le GPS dès que l'écran s'éteint ou qu'une autre app passe au premier
+plan**. Pendant le mouillage :
+
+1. laissez AnchorWatch **ouverte au premier plan** ;
+2. gardez **l'écran allumé**. L'app le demande automatiquement (Wake Lock) ; sinon, réglez
+   *Réglages › Luminosité et affichage › Verrouillage automatique › Jamais* ;
+3. **branchez l'iPhone** ;
+4. mettez **le volume au maximum** et testez l'alarme (*Réglages › Tester l'alarme*), en mode
+   silencieux comme en mode normal.
+
+Si l'app a été masquée, elle l'indique au retour (« surveillance interrompue X min »). Après 60 s
+sans position, elle déclenche l'alarme « signal GPS perdu ».
+
+Il n'y a ni notification ni alerte critique quand l'iPhone est verrouillé : seule l'app native
+peut le faire.
+
+## Installation sur l'iPhone
+
+1. Ouvrez l'adresse de l'app dans **Safari** (pas Chrome).
+2. **Partager ⬆︎ › Sur l'écran d'accueil**.
+3. Lancez-la depuis l'icône et acceptez la localisation (**Position exacte**). Elle fonctionne
+   ensuite sans réseau.
+
+## Héberger l'app
+
+Il faut une adresse **https** : la localisation est refusée sur une page non sécurisée. Il suffit
+d'un hébergement de fichiers statiques, sans serveur ni base de données :
+
+- **GitHub Pages** : publication du dossier `WebApp/` (dépôt public, ou compte GitHub payant pour
+  un dépôt privé) ;
+- **Netlify Drop** ([app.netlify.com/drop](https://app.netlify.com/drop)) : glissez le dossier
+  `WebApp`. Créez un compte gratuit pour que le site ne soit pas supprimé.
+
+Pour publier une nouvelle version, modifiez `CACHE` dans `sw.js`. Sinon, les iPhone garderont
+l'ancienne version en cache.
+
+## Développement
+
+```bash
+cd WebApp
+node --test tests/*.test.mjs        # 19 tests du moteur
+python3 -m http.server 8000         # puis http://localhost:8000
+```
+
+Fichiers :
+- `core.js` : moteur pur (géodésie Vincenty, rayon, machine à états d'alarme, dérive, exports) ;
+- `app.js` : interface, GPS, son, persistance ;
+- `sw.js` : cache hors ligne.
+
+Les données restent dans le `localStorage` de l'appareil.
