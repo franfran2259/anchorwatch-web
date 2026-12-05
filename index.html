@@ -176,6 +176,21 @@
       </div>
       <div class="trip"><b id="nv-trip">—</b><span class="muted small" id="nv-trip-since"></span></div>
     </section>
+    <section class="card" id="logbook-card">
+      <div class="row between"><label for="lb-on" class="label"><b>📓 Carnet de bord</b></label><input type="checkbox" id="lb-on"></div>
+      <div class="row between"><span class="label">Une entrée toutes les</span>
+        <div class="segmented four" id="lb-interval">
+          <button data-min="15">15</button><button data-min="20">20</button><button data-min="30">30</button><button data-min="60">1 h</button>
+        </div></div>
+      <div class="row between"><span class="label">Vitesse surface (loch)</span>
+        <div class="stepper" id="lb-stw" data-step="0.1" data-min="0" data-max="40" data-unit="nd"></div></div>
+      <div id="lb-stw-age" class="muted small"></div>
+      <div id="lb-next" class="small"></div>
+      <div class="row gap">
+        <button class="btn" id="lb-now" style="flex:1">＋ Entrée maintenant</button>
+        <button class="btn" id="lb-open" style="flex:1">Voir le carnet</button>
+      </div>
+    </section>
     <section class="card" id="heel-card">
       <div class="row between">
         <span class="label">Gîte</span>
@@ -193,6 +208,19 @@
         </div></div>
       <div class="muted small">COG et SOG : GPS, par rapport au nord vrai. Cap : boussole, nord magnétique.</div>
     </section>
+  </main>
+
+  <!-- ═════ Carnet de bord ═════ -->
+  <main id="screen-logbook" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" data-back>‹ Retour</button><h2>Carnet de bord</h2><span class="spacer"></span>
+    </header>
+    <div class="row gap">
+      <button class="btn" id="lb-export-csv" style="flex:1">⤴︎ CSV (tableur)</button>
+      <button class="btn" id="lb-export-gpx" style="flex:1">⤴︎ GPX (carte)</button>
+      <button class="btn danger-outline" id="lb-clear">🗑</button>
+    </div>
+    <div id="lb-list"></div>
   </main>
 
   <!-- ═════ Journal ═════ -->

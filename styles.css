@@ -95,6 +95,14 @@ body.night .radar-tools button { background: rgba(40,0,0,.8); color: var(--text)
 .trip b { font-size: 40px; font-variant-numeric: tabular-nums; }
 .heel-gauge { width: 100%; max-width: 360px; aspect-ratio: 2 / 1.15; align-self: center; display: block; }
 .segmented.three { grid-template-columns: repeat(3, 1fr); min-width: 190px; }
+.segmented.four { grid-template-columns: repeat(4, 1fr); min-width: 190px; }
+.lb-day { margin: 14px 0 6px; color: var(--muted); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.lb-entry { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: baseline; }
+.lb-entry .time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; grid-row: span 2; }
+.lb-entry .vals { display: flex; flex-wrap: wrap; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.lb-entry .vals span b { font-weight: 700; }
+.lb-entry .pos { grid-column: 2 / 4; }
+.lb-entry button { background: none; color: var(--muted); padding: 0 4px; }
 body.has-tabbar .screen { padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; grid-template-columns: 1fr 1fr;

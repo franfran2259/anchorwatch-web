@@ -1,7 +1,7 @@
 // AnchorWatch Web — interface, GPS, alarme sonore, persistance.
 import * as G from './core.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
   nightMode: false, disclaimerAccepted: false,
   mapLayer: 'osm', seamarks: true, compassGranted: false,
   heelOffset: 0, avgWindow: 5,
+  logbookOn: false, logbookInterval: 30, stwKn: 0, stwAt: null,
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
@@ -465,6 +466,122 @@ function renderNav() {
   drawHeelGauge($('#heel-gauge'), h);
   $('#nv-heel-port').textContent = heelFresh() || nav.maxPort ? `${Math.round(nav.maxPort)}°` : '—';
   $('#nv-heel-stbd').textContent = heelFresh() || nav.maxStbd ? `${Math.round(nav.maxStbd)}°` : '—';
+  renderLogbookCard();
+}
+
+// ───────────────────────────── Carnet de bord ─────────────────────────────
+// Une entrée à heure fixe (créneaux alignés sur l'horloge : 10:00, 10:30…). Une page web ne tourne
+// que si elle est ouverte : un créneau manqué (app masquée) est rattrapé à la réouverture et marqué.
+
+const logbook = { entries: store.get('aw.logbook', []), nextDue: store.get('aw.lbNext', null) };
+const LB_KINDS = { start: 'Début du carnet', manual: 'Entrée manuelle', late: 'Créneau manqué (app fermée ou masquée)' };
+const fmtTime = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+function nextSlot(after) {
+  const step = settings.logbookInterval * 60000, d = new Date(after);
+  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return midnight + (Math.floor((after - midnight) / step) + 1) * step;
+}
+function setNextDue(t) { logbook.nextDue = t; store.set('aw.lbNext', t); }
+
+function addLogbookEntry(kind, due) {
+  const L = gps.last, fresh = L && Date.now() - L.timestamp < 30000;
+  const e = {
+    t: Date.now(), kind,
+    lat: fresh ? +L.latitude.toFixed(6) : null, lon: fresh ? +L.longitude.toFixed(6) : null,
+    acc: fresh ? Math.round(L.accuracy) : null,
+    heading: compass.fresh ? Math.round(compass.heading) % 360 : null,
+    cog: fresh && nav.cog != null ? Math.round(nav.cog) % 360 : null,
+    sog: fresh && nav.sog != null ? +(nav.sog * KN).toFixed(1) : null,
+    stw: settings.stwAt ? settings.stwKn : null,
+    dist: +(nav.trip.distance / NM).toFixed(2),
+    heel: heelFresh() ? Math.round(nav.heel - settings.heelOffset) : null,
+  };
+  if (due) e.due = due;
+  logbook.entries.push(e);
+  if (logbook.entries.length > 5000) logbook.entries.shift();
+  store.set('aw.logbook', logbook.entries);
+  if (screen === 'logbook') renderLogbookList();
+  renderLogbookCard();
+  return e;
+}
+
+function logbookTick() {
+  if (!settings.logbookOn) return;
+  const now = Date.now();
+  if (logbook.nextDue == null) setNextDue(nextSlot(now));
+  if (now < logbook.nextDue) return;
+  const late = now - logbook.nextDue > 2 * 60000;
+  addLogbookEntry(late ? 'late' : 'auto', late ? logbook.nextDue : undefined);
+  if (late) toast(`Carnet : entrée de ${fmtTime(logbook.nextDue)} faite en retard (app masquée).`, 5000);
+  setNextDue(nextSlot(now));
+}
+
+function renderLogbookCard() {
+  $('#lb-on').checked = settings.logbookOn;
+  for (const b of $$('#lb-interval button')) b.classList.toggle('on', +b.dataset.min === settings.logbookInterval);
+  $('#lb-stw')._show?.();
+  $('#lb-stw-age').textContent = settings.stwAt
+    ? `Saisie ${fmtDate(settings.stwAt)} — à mettre à jour quand la vitesse change (le téléphone ne peut pas la mesurer).`
+    : 'Non saisie : relevez-la sur votre loch (le téléphone ne peut pas la mesurer).';
+  const n = logbook.entries.length;
+  $('#lb-next').innerHTML = settings.logbookOn
+    ? `Prochaine entrée à <b>${fmtTime(logbook.nextDue ?? nextSlot(Date.now()))}</b> · ${n} entrée${n > 1 ? 's' : ''}. Gardez l'app ouverte, écran allumé.`
+    : `Désactivé · ${n} entrée${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''}.`;
+  $('#lb-open').textContent = `Voir le carnet (${n})`;
+}
+
+const fmtVal = (x, unit = '') => (x == null ? '—' : `${unit.includes('nd') ? x.toFixed(1) : x}${unit}`);
+function renderLogbookList() {
+  const el = $('#lb-list'), list = [...logbook.entries].reverse();
+  if (!list.length) { el.innerHTML = '<p class="muted center">Carnet vide. Activez-le dans l’onglet Navigation.</p>'; return; }
+  let day = '', html = '';
+  list.forEach((e) => {
+    const d = new Date(e.t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (d !== day) { day = d; html += `<div class="lb-day">${d}</div>`; }
+    const note = e.kind === 'late' ? `${LB_KINDS.late}, prévue à ${fmtTime(e.due)}` : LB_KINDS[e.kind] ?? '';
+    html += `<div class="lb-entry">
+      <span class="time">${fmtTime(e.t)}</span>
+      <div class="vals small">
+        <span>Cap <b>${e.heading == null ? '—' : fmtDeg(e.heading)}</b></span>
+        <span>COG <b>${e.cog == null ? '—' : fmtDeg(e.cog)}</b></span>
+        <span>SOG <b>${fmtVal(e.sog, ' nd')}</b></span>
+        <span>Surface <b>${fmtVal(e.stw, ' nd')}</b></span>
+        <span>Gîte <b>${e.heel == null ? '—' : fmtHeel(e.heel)}</b></span>
+        <span>Parcouru <b>${fmtVal(e.dist, ' NM')}</b></span>
+      </div>
+      <button data-lb-del="${e.t}" aria-label="Supprimer l’entrée">✕</button>
+      <div class="pos small muted mono">${e.lat == null ? 'Pas de position GPS' : `${fmtCoord({ latitude: e.lat, longitude: e.lon })} ±${e.acc} m`}${note ? ` · <i>${note}</i>` : ''}</div>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+
+const csvNum = (x) => (x == null ? '' : String(x).replace('.', ',')); // tableur français
+function exportLogbookCSV() {
+  const head = ['Date', 'Heure', 'Latitude', 'Longitude', 'Position', 'Précision (m)', 'Cap (°)', 'COG (°)', 'SOG (nd)', 'Vitesse surface (nd)', 'Distance parcourue (NM)', 'Gîte (°, + = tribord)', 'Remarque'];
+  const rows = logbook.entries.map((e) => [
+    new Date(e.t).toLocaleDateString('fr-FR'), new Date(e.t).toLocaleTimeString('fr-FR'),
+    csvNum(e.lat), csvNum(e.lon), e.lat == null ? '' : fmtCoord({ latitude: e.lat, longitude: e.lon }), e.acc ?? '',
+    e.heading ?? '', e.cog ?? '', csvNum(e.sog), csvNum(e.stw), csvNum(e.dist), e.heel ?? '',
+    e.kind === 'late' ? `${LB_KINDS.late}, prévue à ${fmtTime(e.due)}` : LB_KINDS[e.kind] ?? '',
+  ]);
+  const csv = '﻿' + [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  shareFile(`carnet-de-bord-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
+}
+
+const xml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+function exportLogbookGPX() {
+  const pts = logbook.entries.filter((e) => e.lat != null);
+  const desc = (e) => `Cap ${fmtVal(e.heading, '°')} · COG ${fmtVal(e.cog, '°')} · SOG ${fmtVal(e.sog, ' nd')} · Surface ${fmtVal(e.stw, ' nd')} · Gîte ${e.heel == null ? '—' : fmtHeel(e.heel)} · ${fmtVal(e.dist, ' NM')}`;
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+${pts.map((e) => `  <wpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time><name>${xml(fmtTime(e.t))}</name><desc>${xml(desc(e))}</desc></wpt>`).join('\n')}
+  <trk><name>Carnet de bord</name><trkseg>
+${pts.map((e) => `    <trkpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time></trkpt>`).join('\n')}
+  </trkseg></trk>
+</gpx>`;
+  shareFile(`carnet-de-bord-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
 }
 
 // ───────────────────────────── Navigation ─────────────────────────────
@@ -474,13 +591,14 @@ const navStack = [];
 function go(name, push = true) {
   if (push && screen !== name) navStack.push(screen);
   screen = name;
-  for (const s of ['home', 'drop', 'watch', 'nav', 'log', 'settings']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  for (const s of ['home', 'drop', 'watch', 'nav', 'logbook', 'log', 'settings']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  if (name === 'logbook') renderLogbookList();
   // Barre d'onglets sur les écrans principaux
   document.body.classList.toggle('has-tabbar', ['home', 'watch', 'nav'].includes(name));
   for (const b of $$('#tabbar button')) b.classList.toggle('on', (b.dataset.tab === 'nav') === (name === 'nav'));
   // Écran allumé en navigation ; hors surveillance, on le libère en quittant l'onglet.
   if (name === 'nav') requestWakeLock();
-  else if (!watch.active) releaseWakeLock();
+  else if (!watch.active && !settings.logbookOn) releaseWakeLock();
   if (name === 'home') renderCompass();
   if (name === 'nav') renderNav();
   if (name === 'log') renderLog();
@@ -1139,6 +1257,31 @@ function bind() {
 
   // Navigation
   $('#nv-sensors-on').addEventListener('click', () => startCompass(true));
+  // Carnet de bord
+  $('#lb-on').addEventListener('change', (e) => {
+    settings.logbookOn = e.target.checked; saveSettings();
+    if (settings.logbookOn) { addLogbookEntry('start'); setNextDue(nextSlot(Date.now())); requestWakeLock(); toast('Carnet de bord activé.', 2000); }
+    renderLogbookCard();
+  });
+  $$('#lb-interval button').forEach((b) => b.addEventListener('click', () => {
+    settings.logbookInterval = +b.dataset.min; saveSettings(); setNextDue(nextSlot(Date.now())); renderLogbookCard();
+  }));
+  buildStepper($('#lb-stw'), () => settings.stwKn, (val) => { settings.stwKn = val; settings.stwAt = Date.now(); saveSettings(); renderLogbookCard(); });
+  $('#lb-now').addEventListener('click', () => { addLogbookEntry('manual'); toast('Entrée ajoutée au carnet.', 1500); });
+  $('#lb-open').addEventListener('click', () => go('logbook'));
+  $('#lb-export-csv').addEventListener('click', () => (logbook.entries.length ? exportLogbookCSV() : toast('Carnet vide.')));
+  $('#lb-export-gpx').addEventListener('click', () => (logbook.entries.length ? exportLogbookGPX() : toast('Carnet vide.')));
+  $('#lb-clear').addEventListener('click', () => {
+    if (!logbook.entries.length || !confirm('Effacer tout le carnet de bord ? Pensez à l’exporter avant.')) return;
+    logbook.entries = []; store.set('aw.logbook', []); renderLogbookList(); renderLogbookCard();
+  });
+  $('#lb-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lb-del]');
+    if (!b || !confirm('Supprimer cette entrée ?')) return;
+    logbook.entries = logbook.entries.filter((x) => x.t !== +b.dataset.lbDel);
+    store.set('aw.logbook', logbook.entries); renderLogbookList(); renderLogbookCard();
+  });
+
   $('#nv-trip-reset').addEventListener('click', () => {
     if (!confirm('Remettre la distance parcourue et la vitesse max à zéro ?')) return;
     nav.trip = { distance: 0, since: Date.now(), maxSog: 0, ref: nav.last ? { latitude: nav.last.latitude, longitude: nav.last.longitude } : null };
@@ -1170,7 +1313,8 @@ function bind() {
     if (document.hidden) {
       watch.hiddenAt = Date.now(); persistActive(true); saveTrip(true);
     } else {
-      if (screen === 'nav') requestWakeLock();
+      if (screen === 'nav' || settings.logbookOn) requestWakeLock();
+      setTimeout(logbookTick, 3000);
       if (watch.active) {
         const gap = watch.hiddenAt ? (Date.now() - watch.hiddenAt) / 1000 : 0;
         if (gap > 5) { addEvent(`App en arrière-plan ${fmtDur(gap)} : surveillance interrompue.`, 'warning'); toast(`Surveillance interrompue ${fmtDur(gap)} pendant que l’app était masquée.`, 6000); }
@@ -1196,6 +1340,9 @@ function init() {
   if (!compass.needsPermission) startCompass(false);
   else if (settings.compassGranted) document.addEventListener('pointerdown', () => startCompass(true), { once: true });
   setInterval(renderCompass, 1000); // état « indisponible » / perte du signal boussole
+  setInterval(logbookTick, 5000);
+  if (settings.logbookOn) requestWakeLock();
+  setTimeout(logbookTick, 3000); // rattrapage d'un créneau manqué, une fois le GPS revenu
   if (restoreActive()) {
     go('watch', false);
     startWatchLoop();
