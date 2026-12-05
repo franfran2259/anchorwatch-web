@@ -19,6 +19,11 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
   avec sourdine (2 min par défaut) puis reprise si le problème persiste.
 - **Radar** hors ligne : cercle, pré-alarme, trace, précision, route. Affichage de la distance, du
   maximum, de la dérive (m/min et temps estimé avant la limite), de la vitesse et de la durée.
+- **Boussole** : rose animée sur l'accueil, cap affiché pendant la surveillance, bateau orienté sur le
+  radar, cap pris en direct pour le décalage étrave (autorisation demandée au premier toucher sur iPhone).
+- **Cartes** sous le radar : plan OpenStreetMap ou satellite Esri, balisage OpenSeaMap, zoom ＋/－,
+  bouton 🗺️ pour changer de fond. Les tuiles affichées sont gardées en cache pour un usage hors ligne :
+  ouvrez la zone du mouillage avant de perdre le réseau.
 - **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**. Mode nuit rouge.
 - **Reprise automatique** de la surveillance si la page est rechargée.
 

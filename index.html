@@ -32,6 +32,15 @@
       </div>
       <div id="gps-detail" class="muted small">Autorisez la localisation quand Safari la demande.</div>
     </section>
+    <section class="card" id="compass-card">
+      <div class="row between">
+        <span class="label">Boussole</span>
+        <span id="compass-value" class="pill">—</span>
+      </div>
+      <canvas id="compass-rose" class="compass-rose"></canvas>
+      <button class="btn" id="btn-compass-on">🧭 Activer la boussole</button>
+      <div id="compass-note" class="muted small center">Cap vers lequel pointe le haut du téléphone (magnétique). Éloignez-le du moteur et des masses métalliques.</div>
+    </section>
     <div id="install-hint" class="card hint hidden">
       Pour l'installer : touchez <b>Partager</b> <span aria-hidden="true">⬆︎</span> puis
       <b>« Sur l'écran d'accueil »</b>. L'app fonctionne ensuite hors ligne.
@@ -52,6 +61,11 @@
     </header>
     <div class="radar-wrap"><canvas id="radar-drop" class="radar"></canvas>
       <div class="radar-hint">Faites glisser pour déplacer l'ancre</div>
+      <div class="radar-tools" data-radar="drop">
+        <button data-zoom="-1" aria-label="Zoom avant">＋</button>
+        <button data-zoom="1" aria-label="Zoom arrière">－</button>
+        <button data-map aria-label="Changer de carte">🗺️</button>
+      </div>
       <div class="nudge">
         <button data-nudge="0,1" aria-label="Ancre 1 m au nord">▲</button>
         <button data-nudge="-1,0" aria-label="Ancre 1 m à l'ouest">◀</button>
@@ -103,6 +117,11 @@
     <div id="status-banner" class="status-banner">—</div>
     <div class="radar-wrap"><canvas id="radar-watch" class="radar"></canvas>
       <div class="radar-hint hidden" id="watch-edit-hint">Faites glisser pour déplacer l'ancre</div>
+      <div class="radar-tools" data-radar="watch">
+        <button data-zoom="-1" aria-label="Zoom avant">＋</button>
+        <button data-zoom="1" aria-label="Zoom arrière">－</button>
+        <button data-map aria-label="Changer de carte">🗺️</button>
+      </div>
     </div>
     <section class="stats">
       <div class="stat big"><span>Distance</span><b id="st-distance">—</b></div>
@@ -113,6 +132,7 @@
       <div class="stat"><span>Dérive</span><b id="st-drift">—</b></div>
       <div class="stat"><span>Vitesse / route</span><b id="st-sog">—</b></div>
       <div class="stat"><span>Mouillé depuis</span><b id="st-elapsed">—</b></div>
+      <div class="stat wide"><span>Cap boussole (haut du téléphone)</span><b id="st-heading">—</b></div>
     </section>
     <div id="wake-warning" class="card hint hidden"></div>
     <section id="edit-panel" class="card hidden">
@@ -168,6 +188,17 @@
     <section class="card">
       <h3>Affichage</h3>
       <div class="row between"><label for="set-night" class="label">Mode nuit (rouge)</label><input type="checkbox" id="set-night"></div>
+    </section>
+    <section class="card">
+      <h3>Carte</h3>
+      <div class="row between"><label for="set-map" class="label">Fond de carte</label>
+        <select id="set-map">
+          <option value="none">Aucun (radar seul)</option>
+          <option value="osm">Plan (OpenStreetMap)</option>
+          <option value="sat">Satellite (Esri)</option>
+        </select></div>
+      <div class="row between"><label for="set-seamarks" class="label">Balisage marin (OpenSeaMap)</label><input type="checkbox" id="set-seamarks"></div>
+      <p class="muted small" style="margin:0">Les cartes se chargent avec le réseau. Les zones déjà affichées sont gardées en cache et restent visibles hors ligne : ouvrez la carte de votre mouillage au port, avant de partir. La surveillance ne dépend pas de la carte.</p>
     </section>
     <section class="card muted small">
       <p>AnchorWatch Web — version <span id="app-version"></span>. Données stockées uniquement sur cet appareil.</p>

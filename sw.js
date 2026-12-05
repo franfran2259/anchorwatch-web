@@ -1,6 +1,10 @@
 // Service worker : met l'app en cache pour un fonctionnement 100 % hors ligne.
 // Changer CACHE à chaque publication pour que les iPhone récupèrent la nouvelle version.
-const CACHE = 'anchorwatch-web-v1.0.0';
+const CACHE = 'anchorwatch-web-v1.1.0';
+// Tuiles de carte : cache séparé, conservé d'une version à l'autre.
+const TILES = 'anchorwatch-tiles';
+const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'tiles.openseamap.org'];
+const MAX_TILES = 3000;
 const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
@@ -9,12 +13,38 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILES).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+
+let puts = 0;
+async function trimTiles(cache) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_TILES; i++) await cache.delete(keys[i]); // les plus anciennes d'abord
+}
+// Tuiles : cache d'abord (hors ligne), sinon réseau puis mise en cache.
+async function tileFetch(req) {
+  const cache = await caches.open(TILES);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  try {
+    const r = await fetch(req);
+    if (r.ok || r.type === 'opaque') {
+      await cache.put(req, r.clone());
+      if (++puts % 100 === 0) trimTiles(cache);
+    }
+    return r;
+  } catch {
+    return new Response('', { status: 504 });
+  }
+}
+
 // Cache d'abord (hors ligne garanti), mise à jour en arrière-plan quand le réseau est là.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(tileFetch(e.request)); return; }
+  if (url.origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const network = fetch(e.request).then((r) => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => null);

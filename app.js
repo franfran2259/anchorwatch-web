@@ -1,7 +1,7 @@
 // AnchorWatch Web — interface, GPS, alarme sonore, persistance.
 import * as G from './core.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS = {
   rodeLength: 30, radiusMode: 'computed', manualRadius: 40,
   depth: 5, bowHeight: 1, tideRise: 0, marginPercent: 15, fixedMargin: 5,
   nightMode: false, disclaimerAccepted: false,
+  mapLayer: 'osm', seamarks: true, compassGranted: false,
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
@@ -192,23 +193,121 @@ function renderGPS() {
   det.textContent = `${fmtCoord(gps.last)} · il y a ${Math.round(age)} s` + (gps.error ? ` · ${gps.error}` : '');
 }
 
-// Boussole (iOS : webkitCompassHeading, autorisation demandée lors d'un toucher).
-async function readCompass() {
-  try {
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+// ───────────────────────────── Boussole ─────────────────────────────
+// iOS : webkitCompassHeading, autorisation obligatoire lors d'un toucher.
+// Android : événement deviceorientationabsolute (alpha par rapport au nord).
+
+const compass = {
+  heading: null, lastAt: 0, active: false, startedAt: 0, denied: false,
+  // Seul iOS exige l'autorisation (Chrome expose aussi requestPermission, sans l'exiger).
+  needsPermission: typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'
+    && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)),
+  get fresh() { return this.heading != null && Date.now() - this.lastAt < 3000; },
+};
+
+function onOrientation(e) {
+  let v = Number.isFinite(e.webkitCompassHeading) ? e.webkitCompassHeading
+    : (e.absolute || e.type === 'deviceorientationabsolute') && Number.isFinite(e.alpha) ? (360 - e.alpha) % 360 : null;
+  if (v == null) return;
+  const angle = window.screen?.orientation?.angle ?? window.orientation ?? 0; // écran tourné
+  v = (v + angle + 360) % 360;
+  if (compass.heading == null || !compass.fresh) compass.heading = v;
+  else { // filtre passe-bas circulaire : lisse sans sauter de 359° à 0°
+    const d = ((v - compass.heading + 540) % 360) - 180;
+    compass.heading = (compass.heading + 0.25 * d + 360) % 360;
+  }
+  compass.lastAt = Date.now();
+  requestRender();
+}
+
+/** Démarre la boussole. Sur iOS, doit être appelée depuis un toucher (fromGesture). */
+async function startCompass(fromGesture) {
+  if (compass.active) return true;
+  if (compass.needsPermission) {
+    if (!fromGesture) return false;
+    try {
       if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('refus');
-    }
-  } catch { toast('Boussole non autorisée.'); return null; }
-  return new Promise((resolve) => {
-    const done = (v) => { window.removeEventListener('deviceorientation', h, true); resolve(v); };
-    const h = (e) => {
-      const v = Number.isFinite(e.webkitCompassHeading) ? e.webkitCompassHeading
-        : e.absolute && Number.isFinite(e.alpha) ? (360 - e.alpha) % 360 : null;
-      if (v != null) done(Math.round(v));
-    };
-    window.addEventListener('deviceorientation', h, true);
-    setTimeout(() => done(null), 3000);
-  });
+    } catch { compass.denied = true; renderCompass(); toast('Boussole non autorisée.'); return false; }
+    settings.compassGranted = true; saveSettings();
+  }
+  if (typeof DeviceOrientationEvent === 'undefined') return false;
+  window.addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', onOrientation, true);
+  compass.active = true; compass.startedAt = Date.now();
+  renderCompass();
+  return true;
+}
+
+/** Cap actuel (pour le bouton 🧭 du mouillage), en attendant jusqu'à 3 s une première mesure. */
+async function compassHeadingNow() {
+  if (!(await startCompass(true))) return null;
+  for (let t = 0; t < 30 && !compass.fresh; t++) await new Promise((r) => setTimeout(r, 100));
+  return compass.fresh ? Math.round(compass.heading) % 360 : null;
+}
+
+const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+const cardinal = (h) => CARDINALS[Math.round(h / 45) % 8];
+const fmtHeading = (h) => `${String(Math.round(h) % 360).padStart(3, '0')}° ${cardinal(h)}`;
+
+function drawRose(canvas, heading) {
+  const dpr = devicePixelRatio, S = Math.round((canvas.clientWidth || 200) * dpr);
+  if (canvas.width !== S) canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d'), c = S / 2, R = S / 2 - 6 * dpr;
+  const css = getComputedStyle(document.body), col = (v) => css.getPropertyValue(v).trim();
+  ctx.clearRect(0, 0, S, S);
+  ctx.fillStyle = col('--card-2'); ctx.beginPath(); ctx.arc(c, c, R, 0, 2 * Math.PI); ctx.fill();
+  ctx.save(); ctx.translate(c, c);
+  if (heading != null) ctx.rotate((-heading * Math.PI) / 180); // la rose tourne, le repère reste en haut
+  for (let d = 0; d < 360; d += 5) {
+    const a = (d * Math.PI) / 180, long = d % 30 === 0, mid = d % 10 === 0;
+    const r0 = R - (long ? 16 : mid ? 10 : 6) * dpr;
+    ctx.strokeStyle = col(long ? '--text' : '--muted'); ctx.lineWidth = (long ? 2 : 1) * dpr;
+    ctx.beginPath(); ctx.moveTo(r0 * Math.sin(a), -r0 * Math.cos(a)); ctx.lineTo(R * Math.sin(a), -R * Math.cos(a)); ctx.stroke();
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [d, t] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'O'], [30, '30'], [60, '60'], [120, '120'], [150, '150'], [210, '210'], [240, '240'], [300, '300'], [330, '330']]) {
+    const a = (d * Math.PI) / 180, rr = R - 30 * dpr;
+    const big = t.length === 1;
+    ctx.font = `${big ? 700 : 500} ${(big ? 18 : 11) * dpr}px -apple-system, sans-serif`;
+    ctx.fillStyle = d === 0 ? col('--danger') : big ? col('--text') : col('--muted');
+    ctx.save(); ctx.translate(rr * Math.sin(a), -rr * Math.cos(a)); ctx.rotate(a); ctx.fillText(t, 0, 0); ctx.restore();
+  }
+  // Aiguille nord (rouge) / sud
+  const n = R - 48 * dpr;
+  ctx.fillStyle = col('--danger'); ctx.beginPath(); ctx.moveTo(0, -n); ctx.lineTo(7 * dpr, 0); ctx.lineTo(-7 * dpr, 0); ctx.fill();
+  ctx.fillStyle = col('--muted'); ctx.beginPath(); ctx.moveTo(0, n); ctx.lineTo(7 * dpr, 0); ctx.lineTo(-7 * dpr, 0); ctx.fill();
+  ctx.restore();
+  // Repère fixe (ligne de foi)
+  ctx.fillStyle = col('--accent'); ctx.beginPath();
+  ctx.moveTo(c, 2 * dpr); ctx.lineTo(c - 8 * dpr, 16 * dpr); ctx.lineTo(c + 8 * dpr, 16 * dpr); ctx.fill();
+}
+
+function renderCompass() {
+  const val = $('#compass-value'), btn = $('#btn-compass-on'), note = $('#compass-note');
+  btn.classList.toggle('hidden', compass.active || !compass.needsPermission);
+  if (compass.fresh) {
+    val.textContent = fmtHeading(compass.heading); val.className = 'pill ok';
+  } else {
+    val.className = 'pill';
+    val.textContent = compass.denied ? 'Refusée' : compass.active && Date.now() - compass.startedAt > 3000 ? 'Indisponible' : '—';
+  }
+  if (compass.active && !compass.fresh && Date.now() - compass.startedAt > 3000) {
+    note.textContent = 'Aucune boussole détectée sur cet appareil.';
+  }
+  if (screen === 'home') drawRose($('#compass-rose'), compass.fresh ? compass.heading : null);
+  if (screen === 'watch') $('#st-heading').textContent = compass.fresh ? fmtHeading(compass.heading) : '—';
+}
+
+// Rafraîchissement groupé (boussole, tuiles de carte) : au plus une fois par image.
+let renderQueued = false;
+function requestRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => requestAnimationFrame(() => {
+    renderQueued = false;
+    renderCompass();
+    if (screen === 'drop') renderDrop();
+    else if (screen === 'watch' && watch.active) drawWatchRadar();
+  }), 120);
 }
 
 // ───────────────────────────── Navigation ─────────────────────────────
@@ -219,6 +318,7 @@ function go(name, push = true) {
   if (push && screen !== name) navStack.push(screen);
   screen = name;
   for (const s of ['home', 'drop', 'watch', 'log', 'settings']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  if (name === 'home') renderCompass();
   if (name === 'log') renderLog();
   if (name === 'settings') renderSettings();
   if (name === 'drop') { resizeRadar(radarDrop); renderDrop(); }
@@ -252,8 +352,88 @@ function buildStepper(el, get, set) {
 
 // ───────────────────────────── Radar ─────────────────────────────
 
+// ───────────────────────────── Cartes (tuiles) ─────────────────────────────
+// Tuiles Web Mercator dessinées sous le radar. Le service worker les garde en cache
+// pour qu'une zone déjà affichée reste visible hors ligne.
+
+const MAP_LAYERS = {
+  osm: { name: 'Plan', max: 19, attr: '© OpenStreetMap',
+    url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` },
+  sat: { name: 'Satellite', max: 19, attr: '© Esri',
+    url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}` },
+};
+const SEAMARKS = { max: 18, attr: 'OpenSeaMap', url: (z, x, y) => `https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png` };
+const MAP_CYCLE = ['osm', 'sat', 'none'];
+
+const tiles = new Map(); // url → Image (cache mémoire limité)
+function getTile(url, load = true) {
+  let img = tiles.get(url);
+  if (!img) {
+    if (!load) return null;
+    img = new Image();
+    img.decoding = 'async';
+    img.onload = requestRender;
+    img.onerror = () => { img.failed = true; };
+    img.src = url;
+    tiles.set(url, img);
+    if (tiles.size > 400) tiles.delete(tiles.keys().next().value);
+  }
+  return img.complete && img.naturalWidth && !img.failed ? img : null;
+}
+
+/** Dessine une couche de tuiles centrée sur `center` à l'échelle `scale` (px canvas par mètre). */
+function drawTileLayer(ctx, layer, center, scale, W) {
+  const dpr = devicePixelRatio, lat = center.latitude, cosl = Math.cos((lat * Math.PI) / 180);
+  // Zoom tel qu'un pixel de tuile ≈ un pixel CSS.
+  let z = Math.round(Math.log2((156543.03392 * cosl * scale) / dpr));
+  z = Math.max(2, Math.min(layer.max, z));
+  const n = 2 ** z, k = (scale * 156543.03392 * cosl) / n; // px canvas par px de tuile
+  const wx = ((center.longitude + 180) / 360) * n * 256;
+  const sl = Math.sin((lat * Math.PI) / 180);
+  const wy = (0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI)) * n * 256;
+  const half = W / 2 / k;
+  const x0 = Math.floor((wx - half) / 256), x1 = Math.floor((wx + half) / 256);
+  const y0 = Math.max(0, Math.floor((wy - half) / 256)), y1 = Math.min(n - 1, Math.floor((wy + half) / 256));
+  const size = 256 * k + 0.5; // +0.5 : évite les fines lignes entre tuiles
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const x = ((tx % n) + n) % n;
+      const dx = W / 2 + (tx * 256 - wx) * k, dy = W / 2 + (ty * 256 - wy) * k;
+      const img = getTile(layer.url(z, x, ty));
+      if (img) { ctx.drawImage(img, dx, dy, size, size); continue; }
+      // En attendant : morceau agrandi d'une tuile parente déjà chargée.
+      for (let d = 1; d <= 4 && z - d >= 0; d++) {
+        const p = getTile(layer.url(z - d, x >> d, ty >> d), false);
+        if (!p) continue;
+        const sub = 256 >> d;
+        ctx.drawImage(p, (x - ((x >> d) << d)) * sub, (ty - ((ty >> d) << d)) * sub, sub, sub, dx, dy, size, size);
+        break;
+      }
+    }
+  }
+}
+
+/** Fond de carte + voile pour garder le radar lisible. Renvoie le texte d'attribution, ou null. */
+function drawMap(ctx, center, scale, W, night) {
+  const base = MAP_LAYERS[settings.mapLayer];
+  if (!base && !settings.seamarks) return null;
+  ctx.save();
+  if (base) drawTileLayer(ctx, base, center, scale, W);
+  if (base) {
+    if (night) { // carte en rouge sombre : préserve la vision nocturne
+      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#ff2000'; ctx.fillRect(0, 0, W, W);
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, W);
+    } else {
+      ctx.fillStyle = settings.mapLayer === 'sat' ? 'rgba(7,18,32,.15)' : 'rgba(7,18,32,.35)'; ctx.fillRect(0, 0, W, W);
+    }
+  }
+  if (settings.seamarks) drawTileLayer(ctx, SEAMARKS, center, scale, W);
+  ctx.restore();
+  return [base?.attr, settings.seamarks ? SEAMARKS.attr : null].filter(Boolean).join(' · ');
+}
+
 function makeRadar(canvas, opts) {
-  const r = { canvas, ctx: canvas.getContext('2d'), center: null, scale: 1, dragging: null, ...opts };
+  const r = { canvas, ctx: canvas.getContext('2d'), center: null, scale: 1, dragging: null, zoom: 1, ...opts };
   canvas.addEventListener('pointerdown', (e) => {
     if (!r.editable()) return;
     canvas.setPointerCapture(e.pointerId);
@@ -294,20 +474,32 @@ function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
   const aOff = G.localOffset(center, anchor);
   let range = Math.max(radius * 1.2, 15);
   if (bOff && !r.dragging) range = Math.max(range, Math.hypot(bOff.east, bOff.north) * 1.1 + (boat.accuracy ?? 0) * 0.3);
+  range *= r.zoom;
   if (r.dragging && r.range) range = r.range; else r.range = range;
   r.scale = (W / 2 - 12 * dpr) / range;
   const X = (e) => W / 2 + e * r.scale, Y = (n) => W / 2 - n * r.scale;
 
+  // Fond de carte
+  const attribution = drawMap(ctx, center, r.scale, W, night);
+  const tag = (text, x, y, align = 'left') => { // texte sur pastille, lisible sur la carte
+    ctx.font = `600 ${11 * dpr}px -apple-system, sans-serif`;
+    const w = ctx.measureText(text).width, h = 16 * dpr, p = 4 * dpr;
+    const x0 = align === 'right' ? x - w - 2 * p : x;
+    if (attribution) { ctx.fillStyle = night ? 'rgba(0,0,0,.7)' : 'rgba(7,18,32,.7)'; ctx.fillRect(x0, y - h + 3 * dpr, w + 2 * p, h); }
+    ctx.fillStyle = night ? 'rgba(255,60,40,.8)' : 'rgba(190,210,230,.9)';
+    ctx.fillText(text, x0 + p, y - 1 * dpr);
+  };
+
   // Grille
   const step = niceStep(range);
-  ctx.strokeStyle = night ? 'rgba(255,60,40,.18)' : 'rgba(150,180,210,.15)';
-  ctx.fillStyle = night ? 'rgba(255,60,40,.5)' : 'rgba(150,180,210,.6)';
-  ctx.lineWidth = dpr; ctx.font = `${11 * dpr}px -apple-system, sans-serif`;
+  ctx.strokeStyle = night ? 'rgba(255,60,40,.18)' : attribution ? 'rgba(220,235,250,.22)' : 'rgba(150,180,210,.15)';
+  ctx.lineWidth = dpr;
   for (let d = step; d <= range * 1.5; d += step) {
     ctx.beginPath(); ctx.arc(X(aOff.east), Y(aOff.north), d * r.scale, 0, 2 * Math.PI); ctx.stroke();
   }
-  ctx.fillText(`grille ${step} m`, 8 * dpr, W - 8 * dpr);
-  ctx.fillText('N ▲', W - 34 * dpr, 16 * dpr);
+  tag(`grille ${step} m`, 8 * dpr, W - 8 * dpr);
+  tag('N ▲', W - 8 * dpr, 20 * dpr, 'right');
+  if (attribution) tag(attribution, W - 8 * dpr, W - 8 * dpr, 'right');
 
   // Cercles d'alarme
   const ax = X(aOff.east), ay = Y(aOff.north);
@@ -342,7 +534,13 @@ function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
       ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + L * Math.sin(h), by - L * Math.cos(h)); ctx.stroke();
     }
     ctx.fillStyle = night ? col('--text') : '#fff'; ctx.strokeStyle = col('--primary'); ctx.lineWidth = 3 * dpr;
-    ctx.beginPath(); ctx.arc(bx, by, 7 * dpr, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    if (compass.fresh) { // bateau orienté selon la boussole
+      ctx.save(); ctx.translate(bx, by); ctx.rotate((compass.heading * Math.PI) / 180);
+      ctx.beginPath(); ctx.moveTo(0, -13 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 5 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr); ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill(); ctx.restore();
+    } else {
+      ctx.beginPath(); ctx.arc(bx, by, 7 * dpr, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    }
   }
 
   // Ancre
@@ -573,9 +771,14 @@ function renderWatch() {
   const L = gps.last;
   $('#st-sog').textContent = L?.speed != null ? `${(L.speed * 1.943844).toFixed(1)} nd${L.course != null && L.speed > 0.3 ? ` · ${Math.round(L.course)}°` : ''}` : '—';
   $('#st-elapsed').textContent = fmtDur((now - s.droppedAt) / 1000);
+  $('#st-heading').textContent = compass.fresh ? fmtHeading(compass.heading) : compass.active ? '—' : 'touchez ici pour activer';
+  drawWatchRadar();
+}
 
+function drawWatchRadar() {
+  const s = watch.session;
   const warn = settings.warningEnabled ? s.radius * settings.warningPercent / 100 : null;
-  drawRadar(radarWatch, { anchor: s.anchor, radius: s.radius, warnRadius: warn, boat: L, track: s.track.slice(-1500), editing: watch.editing });
+  drawRadar(radarWatch, { anchor: s.anchor, radius: s.radius, warnRadius: warn, boat: gps.last, track: s.track.slice(-1500), editing: watch.editing });
 }
 
 function renderAlarm() {
@@ -644,6 +847,8 @@ function renderLog() {
 function renderSettings() {
   $('#set-warning-on').checked = settings.warningEnabled;
   $('#set-night').checked = settings.nightMode;
+  $('#set-map').value = settings.mapLayer;
+  $('#set-seamarks').checked = settings.seamarks;
   $('#app-version').textContent = VERSION;
   $$('[data-setting]').forEach((el) => el._show?.());
 }
@@ -689,7 +894,7 @@ function bind() {
   });
   $('#btn-compass').addEventListener('click', async () => {
     toast('Pointez le haut du téléphone vers l’étrave…', 2500);
-    const h = await readCompass();
+    const h = await compassHeadingNow();
     if (h == null) return toast('Boussole indisponible : saisissez le cap.');
     $('#drop-heading').value = h; draft.heading = h; recomputeDraftAnchor(); renderDrop();
   });
@@ -745,6 +950,27 @@ function bind() {
   $('#set-night').addEventListener('change', (e) => {
     settings.nightMode = e.target.checked; saveSettings(); document.body.classList.toggle('night', settings.nightMode);
   });
+  // Carte
+  $('#set-map').addEventListener('change', (e) => { settings.mapLayer = e.target.value; saveSettings(); });
+  $('#set-seamarks').addEventListener('change', (e) => { settings.seamarks = e.target.checked; saveSettings(); });
+  $$('.radar-tools').forEach((box) => {
+    const radar = box.dataset.radar === 'drop' ? radarDrop : radarWatch;
+    box.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
+      radar.zoom = Math.min(64, Math.max(0.125, radar.zoom * (+b.dataset.zoom > 0 ? 2 : 0.5)));
+      requestRender();
+    }));
+    box.querySelector('[data-map]').addEventListener('click', () => {
+      settings.mapLayer = MAP_CYCLE[(MAP_CYCLE.indexOf(settings.mapLayer) + 1) % MAP_CYCLE.length];
+      saveSettings();
+      toast(settings.mapLayer === 'none' ? 'Carte masquée' : `Carte : ${MAP_LAYERS[settings.mapLayer].name}`, 1500);
+      requestRender();
+    });
+  });
+
+  // Boussole
+  $('#btn-compass-on').addEventListener('click', () => startCompass(true));
+  $('#st-heading').closest('.stat').addEventListener('click', () => startCompass(true));
+
   $$('[data-setting]').forEach((el) => buildStepper(el, () => settings[el.dataset.setting],
     (v) => { settings[el.dataset.setting] = v; settingsChanged(); }));
   $('#btn-test-alarm').addEventListener('click', async () => {
@@ -780,6 +1006,10 @@ function init() {
   $('#install-hint').classList.toggle('hidden', !(ios && !standalone));
   if (!settings.disclaimerAccepted) $('#disclaimer').classList.remove('hidden');
   startGPS();
+  // Boussole : directe sur Android ; sur iOS, au premier toucher si déjà autorisée une fois.
+  if (!compass.needsPermission) startCompass(false);
+  else if (settings.compassGranted) document.addEventListener('pointerdown', () => startCompass(true), { once: true });
+  setInterval(renderCompass, 1000); // état « indisponible » / perte du signal boussole
   if (restoreActive()) {
     go('watch', false);
     startWatchLoop();
