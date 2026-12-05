@@ -1,7 +1,8 @@
 // AnchorWatch Web — interface, GPS, alarme sonore, persistance.
 import * as G from './core.js';
+import { MEMO } from './memo.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -21,7 +22,7 @@ const DEFAULT_SETTINGS = {
   nightMode: false, disclaimerAccepted: false,
   mapLayer: 'osm', seamarks: true, compassGranted: false,
   heelOffset: 0, avgWindow: 5,
-  logbookOn: false, logbookInterval: 30, stwKn: 0, stwAt: null,
+  logbookOn: false, logbookInterval: 30,
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
@@ -469,6 +470,18 @@ function renderNav() {
   renderLogbookCard();
 }
 
+// ───────────────────────────── Mémo ─────────────────────────────
+
+function openMemo(i) {
+  const p = MEMO[i];
+  $('#memo-title').textContent = p.title;
+  $('#memo-body').innerHTML = p.html();
+  const prev = MEMO[i - 1], next = MEMO[i + 1];
+  Object.assign($('#memo-prev'), { textContent: prev ? `‹ ${prev.title}` : '' }).dataset.i = i - 1;
+  Object.assign($('#memo-next'), { textContent: next ? `${next.title} ›` : '' }).dataset.i = i + 1;
+  go('memo-page', false);
+}
+
 // ───────────────────────────── Carnet de bord ─────────────────────────────
 // Une entrée à heure fixe (créneaux alignés sur l'horloge : 10:00, 10:30…). Une page web ne tourne
 // que si elle est ouverte : un créneau manqué (app masquée) est rattrapé à la réouverture et marqué.
@@ -493,7 +506,6 @@ function addLogbookEntry(kind, due) {
     heading: compass.fresh ? Math.round(compass.heading) % 360 : null,
     cog: fresh && nav.cog != null ? Math.round(nav.cog) % 360 : null,
     sog: fresh && nav.sog != null ? +(nav.sog * KN).toFixed(1) : null,
-    stw: settings.stwAt ? settings.stwKn : null,
     dist: +(nav.trip.distance / NM).toFixed(2),
     heel: heelFresh() ? Math.round(nav.heel - settings.heelOffset) : null,
   };
@@ -520,10 +532,6 @@ function logbookTick() {
 function renderLogbookCard() {
   $('#lb-on').checked = settings.logbookOn;
   for (const b of $$('#lb-interval button')) b.classList.toggle('on', +b.dataset.min === settings.logbookInterval);
-  $('#lb-stw')._show?.();
-  $('#lb-stw-age').textContent = settings.stwAt
-    ? `Saisie ${fmtDate(settings.stwAt)} — à mettre à jour quand la vitesse change (le téléphone ne peut pas la mesurer).`
-    : 'Non saisie : relevez-la sur votre loch (le téléphone ne peut pas la mesurer).';
   const n = logbook.entries.length;
   $('#lb-next').innerHTML = settings.logbookOn
     ? `Prochaine entrée à <b>${fmtTime(logbook.nextDue ?? nextSlot(Date.now()))}</b> · ${n} entrée${n > 1 ? 's' : ''}. Gardez l'app ouverte, écran allumé.`
@@ -546,7 +554,6 @@ function renderLogbookList() {
         <span>Cap <b>${e.heading == null ? '—' : fmtDeg(e.heading)}</b></span>
         <span>COG <b>${e.cog == null ? '—' : fmtDeg(e.cog)}</b></span>
         <span>SOG <b>${fmtVal(e.sog, ' nd')}</b></span>
-        <span>Surface <b>${fmtVal(e.stw, ' nd')}</b></span>
         <span>Gîte <b>${e.heel == null ? '—' : fmtHeel(e.heel)}</b></span>
         <span>Parcouru <b>${fmtVal(e.dist, ' NM')}</b></span>
       </div>
@@ -559,11 +566,11 @@ function renderLogbookList() {
 
 const csvNum = (x) => (x == null ? '' : String(x).replace('.', ',')); // tableur français
 function exportLogbookCSV() {
-  const head = ['Date', 'Heure', 'Latitude', 'Longitude', 'Position', 'Précision (m)', 'Cap (°)', 'COG (°)', 'SOG (nd)', 'Vitesse surface (nd)', 'Distance parcourue (NM)', 'Gîte (°, + = tribord)', 'Remarque'];
+  const head = ['Date', 'Heure', 'Latitude', 'Longitude', 'Position', 'Précision (m)', 'Cap (°)', 'COG (°)', 'SOG (nd)', 'Distance parcourue (NM)', 'Gîte (°, + = tribord)', 'Remarque'];
   const rows = logbook.entries.map((e) => [
     new Date(e.t).toLocaleDateString('fr-FR'), new Date(e.t).toLocaleTimeString('fr-FR'),
     csvNum(e.lat), csvNum(e.lon), e.lat == null ? '' : fmtCoord({ latitude: e.lat, longitude: e.lon }), e.acc ?? '',
-    e.heading ?? '', e.cog ?? '', csvNum(e.sog), csvNum(e.stw), csvNum(e.dist), e.heel ?? '',
+    e.heading ?? '', e.cog ?? '', csvNum(e.sog), csvNum(e.dist), e.heel ?? '',
     e.kind === 'late' ? `${LB_KINDS.late}, prévue à ${fmtTime(e.due)}` : LB_KINDS[e.kind] ?? '',
   ]);
   const csv = '﻿' + [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -573,7 +580,7 @@ function exportLogbookCSV() {
 const xml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 function exportLogbookGPX() {
   const pts = logbook.entries.filter((e) => e.lat != null);
-  const desc = (e) => `Cap ${fmtVal(e.heading, '°')} · COG ${fmtVal(e.cog, '°')} · SOG ${fmtVal(e.sog, ' nd')} · Surface ${fmtVal(e.stw, ' nd')} · Gîte ${e.heel == null ? '—' : fmtHeel(e.heel)} · ${fmtVal(e.dist, ' NM')}`;
+  const desc = (e) => `Cap ${fmtVal(e.heading, '°')} · COG ${fmtVal(e.cog, '°')} · SOG ${fmtVal(e.sog, ' nd')} · Gîte ${e.heel == null ? '—' : fmtHeel(e.heel)} · ${fmtVal(e.dist, ' NM')}`;
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
 ${pts.map((e) => `  <wpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time><name>${xml(fmtTime(e.t))}</name><desc>${xml(desc(e))}</desc></wpt>`).join('\n')}
@@ -591,11 +598,12 @@ const navStack = [];
 function go(name, push = true) {
   if (push && screen !== name) navStack.push(screen);
   screen = name;
-  for (const s of ['home', 'drop', 'watch', 'nav', 'logbook', 'log', 'settings']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  for (const s of ['home', 'drop', 'watch', 'nav', 'memo', 'memo-page', 'logbook', 'log', 'settings']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
   if (name === 'logbook') renderLogbookList();
   // Barre d'onglets sur les écrans principaux
-  document.body.classList.toggle('has-tabbar', ['home', 'watch', 'nav'].includes(name));
-  for (const b of $$('#tabbar button')) b.classList.toggle('on', (b.dataset.tab === 'nav') === (name === 'nav'));
+  const tab = { home: 'anchor', watch: 'anchor', nav: 'nav', memo: 'memo', 'memo-page': 'memo' }[name];
+  document.body.classList.toggle('has-tabbar', !!tab);
+  for (const b of $$('#tabbar button')) b.classList.toggle('on', b.dataset.tab === tab);
   // Écran allumé en navigation ; hors surveillance, on le libère en quittant l'onglet.
   if (name === 'nav') requestWakeLock();
   else if (!watch.active && !settings.logbookOn) releaseWakeLock();
@@ -1252,8 +1260,17 @@ function bind() {
   // Onglets
   $$('#tabbar button').forEach((b) => b.addEventListener('click', () => {
     navStack.length = 0;
-    go(b.dataset.tab === 'nav' ? 'nav' : watch.active ? 'watch' : 'home', false);
+    const t = b.dataset.tab;
+    go(t === 'nav' ? 'nav' : t === 'memo' ? 'memo' : watch.active ? 'watch' : 'home', false);
   }));
+
+  // Mémo : une tuile par fiche, fiches feuilletables (précédente / suivante)
+  $('#memo-grid').innerHTML = MEMO.map((p, i) => `<button class="memo-tile" data-memo="${i}">
+    <span class="ic" aria-hidden="true">${p.icon}</span><b>${p.title}</b><span>${p.sub}</span></button>`).join('');
+  $('#memo-grid').addEventListener('click', (e) => { const t = e.target.closest('[data-memo]'); if (t) openMemo(+t.dataset.memo); });
+  $('#memo-back').addEventListener('click', () => { navStack.length = 0; go('memo', false); });
+  $('#memo-prev').addEventListener('click', (e) => openMemo(+e.currentTarget.dataset.i));
+  $('#memo-next').addEventListener('click', (e) => openMemo(+e.currentTarget.dataset.i));
 
   // Navigation
   $('#nv-sensors-on').addEventListener('click', () => startCompass(true));
@@ -1266,7 +1283,6 @@ function bind() {
   $$('#lb-interval button').forEach((b) => b.addEventListener('click', () => {
     settings.logbookInterval = +b.dataset.min; saveSettings(); setNextDue(nextSlot(Date.now())); renderLogbookCard();
   }));
-  buildStepper($('#lb-stw'), () => settings.stwKn, (val) => { settings.stwKn = val; settings.stwAt = Date.now(); saveSettings(); renderLogbookCard(); });
   $('#lb-now').addEventListener('click', () => { addLogbookEntry('manual'); toast('Entrée ajoutée au carnet.', 1500); });
   $('#lb-open').addEventListener('click', () => go('logbook'));
   $('#lb-export-csv').addEventListener('click', () => (logbook.entries.length ? exportLogbookCSV() : toast('Carnet vide.')));

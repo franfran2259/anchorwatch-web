@@ -28,9 +28,12 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
   distance parcourue en milles (comptée au-delà de ~1 nd, remise à zéro manuelle) et gîte
   (inclinomètre, max bâbord/tribord, bouton Zéro). Téléphone fixé dans l'axe du bateau.
 - **Carnet de bord** (activable, onglet Navigation) : une entrée toutes les 15, 20, 30 min ou 1 h, à
-  heure ronde : date, heure, position, cap, COG, SOG, vitesse surface (saisie du loch), gîte, distance.
+  heure ronde : date, heure, position, cap, COG, SOG, gîte, distance.
   Entrée manuelle possible. Un créneau manqué (app masquée) est rattrapé à la réouverture et signalé.
   Export CSV (tableur) et GPX (carte).
+- **Onglet Mémo** (hors ligne, avec schémas) : balisage latéral, cardinales, autres marques,
+  rythmes des feux, feux des navires, feux et marques particuliers, signaux sonores, règles de barre,
+  mouillage, VHF et urgence (MAYDAY, PAN PAN, CROSS 196). Contenu dans `memo.js`.
 - **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**. Mode nuit rouge.
 - **Reprise automatique** de la surveillance si la page est rechargée.
 

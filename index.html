@@ -182,9 +182,6 @@
         <div class="segmented four" id="lb-interval">
           <button data-min="15">15</button><button data-min="20">20</button><button data-min="30">30</button><button data-min="60">1 h</button>
         </div></div>
-      <div class="row between"><span class="label">Vitesse surface (loch)</span>
-        <div class="stepper" id="lb-stw" data-step="0.1" data-min="0" data-max="40" data-unit="nd"></div></div>
-      <div id="lb-stw-age" class="muted small"></div>
       <div id="lb-next" class="small"></div>
       <div class="row gap">
         <button class="btn" id="lb-now" style="flex:1">＋ Entrée maintenant</button>
@@ -208,6 +205,28 @@
         </div></div>
       <div class="muted small">COG et SOG : GPS, par rapport au nord vrai. Cap : boussole, nord magnétique.</div>
     </section>
+  </main>
+
+  <!-- ═════ Mémo ═════ -->
+  <main id="screen-memo" class="screen hidden">
+    <header class="topbar">
+      <h1>📖 Mémo</h1>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-go="settings" aria-label="Réglages">⚙️</button>
+      </div>
+    </header>
+    <p class="muted small" style="margin:0">Rappels essentiels, disponibles hors ligne. Balisage : région A (Europe).</p>
+    <div id="memo-grid" class="memo-grid"></div>
+  </main>
+  <main id="screen-memo-page" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" id="memo-back">‹ Mémo</button><h2 id="memo-title"></h2><span class="spacer"></span>
+    </header>
+    <article id="memo-body" class="memo-body"></article>
+    <div class="memo-nav">
+      <button class="btn" id="memo-prev"></button>
+      <button class="btn" id="memo-next"></button>
+    </div>
   </main>
 
   <!-- ═════ Carnet de bord ═════ -->
@@ -308,6 +327,7 @@
   <nav id="tabbar" class="tabbar" aria-label="Onglets">
     <button data-tab="anchor"><span aria-hidden="true">⚓</span>Mouillage</button>
     <button data-tab="nav"><span aria-hidden="true">⛵</span>Navigation</button>
+    <button data-tab="memo"><span aria-hidden="true">📖</span>Mémo</button>
   </nav>
 
   <div id="toast" class="toast hidden" role="status"></div>

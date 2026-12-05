@@ -1,11 +1,11 @@
 // Service worker : met l'app en cache pour un fonctionnement 100 % hors ligne.
 // Changer CACHE à chaque publication pour que les iPhone récupèrent la nouvelle version.
-const CACHE = 'anchorwatch-web-v1.3.0';
+const CACHE = 'anchorwatch-web-v1.4.0';
 // Tuiles de carte : cache séparé, conservé d'une version à l'autre.
 const TILES = 'anchorwatch-tiles';
 const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
-const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './manifest.webmanifest',
+const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './memo.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
