@@ -152,6 +152,49 @@
     </div>
   </main>
 
+  <!-- ═════ Navigation ═════ -->
+  <main id="screen-nav" class="screen hidden">
+    <header class="topbar">
+      <h1>⛵ Navigation</h1>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-go="log" aria-label="Journal">📒</button>
+        <button class="icon-btn" data-go="settings" aria-label="Réglages">⚙️</button>
+      </div>
+    </header>
+    <section class="stats">
+      <div class="stat big"><span>SOG (vitesse fond)</span><b id="nv-sog">—</b></div>
+      <div class="stat big"><span>COG (route fond)</span><b id="nv-cog">—</b></div>
+      <div class="stat big"><span>Cap (boussole)</span><b id="nv-heading">—</b></div>
+      <div class="stat big"><span>COG moyenne <i id="nv-avg-win"></i></span><b id="nv-cog-avg">—</b></div>
+      <div class="stat"><span>SOG moyenne</span><b id="nv-sog-avg">—</b></div>
+      <div class="stat"><span>SOG max</span><b id="nv-sog-max">—</b></div>
+    </section>
+    <section class="card">
+      <div class="row between">
+        <span class="label">Distance parcourue</span>
+        <button class="small-btn" id="nv-trip-reset">Remettre à zéro</button>
+      </div>
+      <div class="trip"><b id="nv-trip">—</b><span class="muted small" id="nv-trip-since"></span></div>
+    </section>
+    <section class="card" id="heel-card">
+      <div class="row between">
+        <span class="label">Gîte</span>
+        <span class="row gap"><button class="small-btn" id="nv-heel-zero">Zéro</button><button class="small-btn" id="nv-heel-max-reset">Effacer max</button></span>
+      </div>
+      <canvas id="heel-gauge" class="heel-gauge"></canvas>
+      <div class="row between small"><span>Max bâbord <b id="nv-heel-port">—</b></span><span>Max tribord <b id="nv-heel-stbd">—</b></span></div>
+      <button class="btn" id="nv-sensors-on">📐 Activer les capteurs (gîte et cap)</button>
+      <div class="muted small">Fixez le téléphone dans l'axe du bateau : à plat, haut vers l'étrave, ou debout, écran vers l'arrière. Bateau droit, touchez <b>Zéro</b>.</div>
+    </section>
+    <section class="card">
+      <div class="row between"><span class="label">Moyennes sur</span>
+        <div class="segmented three" id="nv-window">
+          <button data-win="1">1 min</button><button data-win="5">5 min</button><button data-win="15">15 min</button>
+        </div></div>
+      <div class="muted small">COG et SOG : GPS, par rapport au nord vrai. Cap : boussole, nord magnétique.</div>
+    </section>
+  </main>
+
   <!-- ═════ Journal ═════ -->
   <main id="screen-log" class="screen hidden">
     <header class="topbar">
@@ -233,6 +276,11 @@
       <button class="big-btn primary" id="btn-accept">J'ai compris</button>
     </div>
   </div>
+
+  <nav id="tabbar" class="tabbar" aria-label="Onglets">
+    <button data-tab="anchor"><span aria-hidden="true">⚓</span>Mouillage</button>
+    <button data-tab="nav"><span aria-hidden="true">⛵</span>Navigation</button>
+  </nav>
 
   <div id="toast" class="toast hidden" role="status"></div>
   <script type="module" src="app.js"></script>

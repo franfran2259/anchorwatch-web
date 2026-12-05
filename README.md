@@ -24,6 +24,9 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
 - **Cartes** sous le radar : plan OpenStreetMap ou satellite Esri, balisage OpenSeaMap, zoom ＋/－,
   bouton 🗺️ pour changer de fond. Les tuiles affichées sont gardées en cache pour un usage hors ligne :
   ouvrez la zone du mouillage avant de perdre le réseau.
+- **Onglet Navigation** : SOG, COG, cap boussole, COG et SOG moyennes (1, 5 ou 15 min), SOG max,
+  distance parcourue en milles (comptée au-delà de ~1 nd, remise à zéro manuelle) et gîte
+  (inclinomètre, max bâbord/tribord, bouton Zéro). Téléphone fixé dans l'axe du bateau.
 - **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**. Mode nuit rouge.
 - **Reprise automatique** de la surveillance si la page est rechargée.
 
