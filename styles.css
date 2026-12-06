@@ -221,6 +221,16 @@ select { background: var(--card-2); color: var(--text); border: 0; border-radius
 }
 body.motor .sail-only { display: none !important; }
 
+/* Mon bateau */
+.field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.field > span { color: var(--text); flex: 1; }
+.field i { font-style: normal; }
+.field input { width: 52%; background: var(--card-2); color: var(--text); border: 0; border-radius: 10px; padding: 9px 10px; font: inherit; text-align: right; }
+.warn-text { color: var(--warn); margin: 0; }
+.boat-id { background: var(--card-2); border-radius: 12px; padding: 10px 12px; font-size: calc(14px * var(--fs)); }
+.boat-id b { font-size: calc(17px * var(--fs)); }
+.home-boat { margin: -4px 0 0; }
+
 /* Points GPS */
 .wp-cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .wp-cats button { background: var(--card-2); color: var(--text); border-radius: 12px; padding: 8px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; }

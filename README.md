@@ -41,6 +41,16 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
   et affiche une grande flèche vers elle, avec la distance, le relèvement, le temps écoulé et les
   consignes (bouée, MAYDAY). La flèche suit la boussole, sinon la route GPS, sinon le nord.
   L'événement est noté dans le carnet de bord, et la procédure reprend si la page est rechargée.
+- **Mon bateau** (réglages) : nom, MMSI (contrôlé : 9 chiffres), indicatif radio, immatriculation.
+  Une bibliothèque de modèles courants (`boats.js`) remplit la longueur, la largeur, le tirant d'eau et
+  le déplacement :
+  - Beneteau, Jeanneau, Lagoon et Excess (groupe Beneteau) ;
+  - Dufour, Bavaria, Hanse et Pogo.
+
+  Les valeurs sont indicatives et modifiables. L'app s'en sert à plusieurs endroits :
+  - au mouillage, elle affiche l'eau sous la quille et le cercle balayé par la poupe ;
+  - l'écran MOB propose un message MAYDAY prérempli ;
+  - la fiche VHF du mémo affiche l'identité du bateau en tête.
 - **Style voilier ou bateau à moteur** (réglages) : en moteur, la gîte est masquée et le bateau est
   dessiné en vedette.
 - **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**.

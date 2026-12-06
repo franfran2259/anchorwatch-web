@@ -1,12 +1,12 @@
 // Service worker : met l'app en cache pour un fonctionnement 100 % hors ligne.
 // Changer CACHE à chaque publication pour que les iPhone récupèrent la nouvelle version.
-const CACHE = 'anchorwatch-web-v1.6.0';
+const CACHE = 'anchorwatch-web-v1.7.0';
 // Tuiles de carte : cache séparé, conservé d'une version à l'autre.
 const TILES = 'anchorwatch-tiles';
 const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
 const LANGS = ['fr', 'en', 'es', 'pt', 'nl', 'it', 'da', 'fi', 'sv', 'ja', 'zh'];
-const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './memo.js', './i18n.js', './manifest.webmanifest',
+const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './memo.js', './boats.js', './i18n.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
   ...LANGS.map((l) => `./lang/${l}.js`)];
 

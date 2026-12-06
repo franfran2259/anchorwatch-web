@@ -1,9 +1,10 @@
 // AnchorWatch Web — interface, GPS, alarme sonore, persistance.
 import * as G from './core.js';
 import { MEMO } from './memo.js';
+import { BOATS } from './boats.js';
 import { t, tn, i18n, LANGS, loadLang, detectLang, applyI18n } from './i18n.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -35,6 +36,11 @@ const DEFAULT_SETTINGS = {
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
+// Mon bateau : identité et dimensions (longueurs en mètres), gardé à part des réglages
+// pour survivre à « Réglages par défaut ».
+const boat = { name: '', mmsi: '', callsign: '', reg: '', brand: '', model: '',
+  loa: null, beam: null, draft: null, disp: null, ...store.get('aw.boat', {}) };
+const saveBoat = () => store.set('aw.boat', boat);
 
 // ───────────────────────────── Formatage (unités au choix) ─────────────────────────────
 
@@ -546,7 +552,8 @@ function openMemo(i, renderOnly = false) {
   const same = renderOnly || (screen === 'memo-page' && memoIndex === i);
   memoIndex = i;
   $('#memo-title').textContent = p.title;
-  $('#memo-body').innerHTML = p.html();
+  // Fiche VHF : l'identité du bateau en tête, prête à être dictée
+  $('#memo-body').innerHTML = (p.id === 'vhf' && boatIdHTML() ? `<div class="boat-id">${boatIdHTML()}</div>` : '') + p.html();
   const prev = MEMO[i - 1], next = MEMO[i + 1];
   Object.assign($('#memo-prev'), { textContent: prev ? `‹ ${prev.title}` : '' }).dataset.i = i - 1;
   Object.assign($('#memo-next'), { textContent: next ? `${next.title} ›` : '' }).dataset.i = i + 1;
@@ -664,7 +671,7 @@ function exportLogbookGPX() {
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
 ${pts.map((e) => `  <wpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time><name>${xml(fmtTime(e.t))}</name><desc>${xml(desc(e))}</desc></wpt>`).join('\n')}
-  <trk><name>${xml(t('lb.title'))}</name><trkseg>
+  <trk><name>${xml(t('lb.title') + (boat.name ? ` — ${boat.name}` : ''))}</name><trkseg>
 ${pts.map((e) => `    <trkpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time></trkpt>`).join('\n')}
   </trkseg></trk>
 </gpx>`;
@@ -738,6 +745,89 @@ ${wpts.map((w) => `  <wpt lat="${w.lat}" lon="${w.lon}"><time>${new Date(w.t).to
   shareFile(`${t('wp.file')}-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
 }
 
+// ───────────────────────────── Mon bateau ─────────────────────────────
+
+const mmsiOK = (m) => /^\d{9}$/.test(m);
+const spacedMMSI = (m) => m.replace(/(\d{3})(?=\d)/g, '$1 '); // 227 123 456 : plus facile à dicter
+const boatModel = () => [boat.brand, boat.model].filter(Boolean).join(' ');
+
+/** Identité du bateau (nom, MMSI, indicatif, immatriculation), ou '' si rien n'est saisi. */
+function boatIdHTML() {
+  if (!boat.name && !boat.mmsi && !boat.callsign) return '';
+  const rows = [
+    boat.name && `<b>${xml(boat.name)}</b>${boatModel() ? ` <span class="muted">· ${xml(boatModel())}</span>` : ''}`,
+    boat.mmsi && `MMSI <b class="mono">${spacedMMSI(xml(boat.mmsi))}</b>`,
+    boat.callsign && `${t('bt.call')} <b class="mono">${xml(boat.callsign)}</b>`,
+    boat.reg && `${t('bt.reg')} <b>${xml(boat.reg)}</b>`,
+  ].filter(Boolean);
+  return `<span class="muted small">${t('bt.yours')}</span><br>${rows.join('<br>')}`;
+}
+
+function renderBoatIdentity() {
+  const home = $('#home-boat');
+  home.classList.toggle('hidden', !boat.name);
+  home.textContent = boat.name ? `${settings.boatType === 'motor' ? '🚤' : '⛵'} ${boat.name}${boatModel() ? ` · ${boatModel()}` : ''}${boat.mmsi ? ` · MMSI ${boat.mmsi}` : ''}` : '';
+  // Message de détresse prérempli pour l'écran MOB
+  const call = $('#mob-call');
+  const has = boat.name || boat.mmsi;
+  call.classList.toggle('hidden', !has || guide.kind !== 'mob');
+  if (has) {
+    const name = boat.name ? xml(boat.name) : '…';
+    call.innerHTML = `<span class="muted small">📻 ${t('bt.callTitle')}</span><br>MAYDAY MAYDAY MAYDAY, ${t('bt.thisIs')} <b>${name} ×3</b>`
+      + (boat.callsign ? `, ${t('bt.call')} <b class="mono">${xml(boat.callsign)}</b>` : '')
+      + (boat.mmsi ? `, MMSI <b class="mono">${spacedMMSI(xml(boat.mmsi))}</b>` : '');
+  }
+}
+
+function fillModelSelect() {
+  const list = BOATS[boat.brand] ?? [];
+  $('#bt-model').innerHTML = `<option value="">${t('bt.pick')}</option>`
+    + list.map(([m, ty]) => `<option value="${xml(m)}">${ty === 'm' ? '🚤' : ty === 'c' ? '⛵⛵' : '⛵'} ${xml(m)}</option>`).join('');
+  $('#bt-model').value = list.some(([m]) => m === boat.model) ? boat.model : '';
+  $('#bt-model').disabled = !list.length;
+}
+
+function renderBoat() {
+  for (const el of $$('[data-boat]')) if (document.activeElement !== el) el.value = boat[el.dataset.boat] ?? '';
+  for (const el of $$('[data-boat-len]')) if (document.activeElement !== el) {
+    const v = boat[el.dataset.boatLen];
+    el.value = v > 0 ? +(v * lenK()).toFixed(2) : '';
+  }
+  if (document.activeElement !== $('#bt-disp')) $('#bt-disp').value = boat.disp > 0 ? boat.disp : '';
+  $$('.len-u').forEach((el) => { el.textContent = lenU(); });
+  $('#bt-brand').innerHTML = `<option value="">${t('bt.brand')}</option>`
+    + Object.keys(BOATS).map((b) => `<option value="${b}">${b}</option>`).join('');
+  $('#bt-brand').value = boat.brand in BOATS ? boat.brand : '';
+  fillModelSelect();
+  $('#bt-mmsi-err').classList.toggle('hidden', !boat.mmsi || mmsiOK(boat.mmsi));
+}
+
+function bindBoat() {
+  for (const el of $$('[data-boat]')) el.addEventListener('input', () => {
+    if (el.dataset.boat === 'mmsi') el.value = el.value.replace(/\D/g, '').slice(0, 9);
+    boat[el.dataset.boat] = el.value.trim(); saveBoat();
+    $('#bt-mmsi-err').classList.toggle('hidden', !boat.mmsi || mmsiOK(boat.mmsi));
+    renderBoatIdentity();
+  });
+  for (const el of $$('[data-boat-len]')) el.addEventListener('change', () => {
+    const v = parseFloat(el.value.replace(',', '.'));
+    boat[el.dataset.boatLen] = v > 0 ? +(v / lenK()).toFixed(3) : null; saveBoat();
+  });
+  $('#bt-disp').addEventListener('change', (e) => { const v = parseInt(e.target.value, 10); boat.disp = v > 0 ? v : null; saveBoat(); });
+  $('#bt-brand').addEventListener('change', (e) => { boat.brand = e.target.value; boat.model = ''; saveBoat(); fillModelSelect(); renderBoatIdentity(); });
+  $('#bt-model').addEventListener('change', (e) => {
+    const row = (BOATS[boat.brand] ?? []).find(([m]) => m === e.target.value);
+    boat.model = e.target.value;
+    if (row) {
+      const [, ty, loa, beam, dr, disp] = row;
+      Object.assign(boat, { loa, beam, draft: dr, disp });
+      settings.boatType = ty === 'm' ? 'motor' : 'sail'; saveSettings(); applyLook();
+      toast(t('bt.applied', { m: boatModel() }), 2500);
+    }
+    saveBoat(); renderBoat(); renderSettings(); renderBoatIdentity();
+  });
+}
+
 // ───────────────────────────── Guidage et homme à la mer ─────────────────────────────
 // La flèche indique la direction de la cible par rapport à l'avant du bateau : d'après la
 // boussole (haut du téléphone vers l'avant), sinon d'après la route GPS, sinon par rapport au nord.
@@ -806,6 +896,7 @@ function renderGuide() {
   if (!isMob && !w) { back(); return; }
   $('#guide-title').textContent = isMob ? 'MOB' : `${WP_ICON[w.cat] ?? '📍'} ${w.name}`;
   for (const id of ['#mob-banner', '#mob-tips', '#mob-end']) $(id).classList.toggle('hidden', !isMob);
+  renderBoatIdentity(); // message MAYDAY prérempli (MOB seulement)
   const target = guideTarget(), r = rangeTo(target), ref = guideRef();
   const arrived = r && r.d <= Math.max(10, r.acc);
   const rel = r ? (ref.h == null ? r.b : r.b - ref.h) : null;
@@ -1197,6 +1288,14 @@ function renderDrop() {
   $('#manual-fields').classList.toggle('hidden', settings.radiusMode !== 'manual');
   const { radius, result } = draftRadius();
   $('#drop-radius').textContent = fmtM(radius);
+  // Données du bateau : eau sous la quille et cercle balayé par la poupe (pour les voisins)
+  const bd = [];
+  if (boat.draft > 0 && settings.depth > 0) {
+    const c = settings.depth - boat.draft;
+    bd.push(`${c < 0.5 ? '⚠️ ' : ''}${t('bt.keel', { d: fmtM(boat.draft), c: fmtM(c) })}`);
+  }
+  if (result && boat.loa > 0) bd.push(t('bt.sweep', { r: fmtM(result.horizontalReach + boat.loa) }));
+  $('#boat-detail').textContent = bd.join(' · ');
   if (result) {
     $('#radius-detail').textContent = t('r.detail', { v: fmtM(result.verticalHeight), h: fmtM(result.horizontalReach) }) +
       (Number.isFinite(result.scopeRatio) ? t('r.scope', { s: result.scopeRatio.toFixed(1) }) : '');
@@ -1460,6 +1559,7 @@ function renderSettings() {
   for (const id of ['#set-lang', '#disc-lang']) $(id).value = settings.lang;
   $('#about').textContent = t('set.about', { v: VERSION });
   $$('[data-setting]').forEach((el) => el._show?.());
+  renderBoat();
 }
 
 /** Thème, couleur, taille du texte, mode nuit. */
@@ -1485,7 +1585,7 @@ function refreshAll() {
   $$('#screen-drop .stepper, #edit-radius, [data-setting]').forEach((el) => {
     el.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', t(i ? 'plus' : 'minus')));
   });
-  renderGPS(); renderCompass(); renderLogbookCard(); renderWpCard(); renderMobBtn();
+  renderGPS(); renderCompass(); renderLogbookCard(); renderWpCard(); renderMobBtn(); renderBoatIdentity();
   if (screen === 'wpts') renderWpList();
   if (screen === 'guide') renderGuide();
   if (memoIndex != null) openMemo(memoIndex, true); // fiche ouverte, même cachée sous les réglages
@@ -1698,6 +1798,9 @@ function bind() {
     if (r) { const n = prompt(t('wp.rename'), w.name); if (n?.trim()) { w.name = n.trim().slice(0, 60); saveWpts(); renderWpList(); } }
     if (d && confirm(t('wp.del'))) { wpts.splice(wpts.indexOf(w), 1); saveWpts(); renderWpList(); renderWpCard(); }
   });
+  // Mon bateau
+  bindBoat();
+  renderBoatIdentity();
   // Guidage et MOB
   bindMobButton();
   $('#guide-back').addEventListener('click', back);

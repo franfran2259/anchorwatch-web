@@ -31,6 +31,7 @@
         <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
       </div>
     </header>
+    <p id="home-boat" class="muted small home-boat hidden"></p>
     <section class="card" id="gps-card">
       <div class="row between">
         <span class="label">GPS</span>
@@ -101,6 +102,7 @@
         <div class="row between"><span class="label" data-i18n="fixedMargin"></span>
           <div class="stepper" data-field="fixedMargin" data-step="1" data-min="0" data-max="50" data-unit="m"></div></div>
         <div id="radius-detail" class="muted small"></div>
+        <div id="boat-detail" class="muted small"></div>
         <ul id="radius-warnings" class="warnings"></ul>
       </div>
       <div id="manual-fields" class="hidden">
@@ -271,6 +273,7 @@
       <span class="muted small" id="gd-time"></span>
     </section>
     <div id="mob-tips" class="card hint hidden" data-i18n-html="mob.tips"></div>
+    <div id="mob-call" class="boat-id hidden"></div>
     <button class="big-btn danger hidden" id="mob-end" data-i18n="mob.end"></button>
   </main>
 
@@ -300,6 +303,24 @@
     <header class="topbar">
       <button class="text-btn" data-back data-i18n="back"></button><h2 data-i18n="a.settings"></h2><span class="spacer"></span>
     </header>
+    <section class="card" id="boat-card">
+      <h3>⛵ <span data-i18n="bt.title"></span></h3>
+      <label class="field"><span data-i18n="bt.name"></span><input id="bt-name" data-boat="name" maxlength="40" autocomplete="off"></label>
+      <label class="field"><span>MMSI</span><input id="bt-mmsi" data-boat="mmsi" inputmode="numeric" maxlength="9" placeholder="227…" autocomplete="off"></label>
+      <p id="bt-mmsi-err" class="small warn-text hidden" data-i18n="bt.mmsiErr"></p>
+      <label class="field"><span data-i18n="bt.call"></span><input id="bt-call" data-boat="callsign" maxlength="12" autocomplete="off"></label>
+      <label class="field"><span data-i18n="bt.reg"></span><input id="bt-reg" data-boat="reg" maxlength="30" autocomplete="off"></label>
+      <h3 data-i18n="bt.model"></h3>
+      <div class="row gap">
+        <select id="bt-brand" style="flex:1;max-width:none"></select>
+        <select id="bt-model" style="flex:2;max-width:none"></select>
+      </div>
+      <label class="field"><span><span data-i18n="bt.loa"></span> (<i class="len-u"></i>)</span><input id="bt-loa" data-boat-len="loa" type="number" inputmode="decimal" step="0.01" min="0"></label>
+      <label class="field"><span><span data-i18n="bt.beam"></span> (<i class="len-u"></i>)</span><input id="bt-beam" data-boat-len="beam" type="number" inputmode="decimal" step="0.01" min="0"></label>
+      <label class="field"><span><span data-i18n="bt.draft"></span> (<i class="len-u"></i>)</span><input id="bt-draft" data-boat-len="draft" type="number" inputmode="decimal" step="0.01" min="0"></label>
+      <label class="field"><span><span data-i18n="bt.disp"></span> (kg)</span><input id="bt-disp" data-boat-num="disp" type="number" inputmode="numeric" step="10" min="0"></label>
+      <p class="muted small" style="margin:0" data-i18n="bt.note"></p>
+    </section>
     <section class="card">
       <h3 data-i18n="set.general"></h3>
       <div class="row between"><label for="set-lang" class="label">🌐 <span data-i18n="set.lang"></span></label><select id="set-lang"></select></div>
