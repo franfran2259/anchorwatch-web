@@ -1,6 +1,6 @@
 // Service worker : met l'app en cache pour un fonctionnement 100 % hors ligne.
 // Changer CACHE à chaque publication pour que les iPhone récupèrent la nouvelle version.
-const CACHE = 'anchorwatch-web-v1.7.1';
+const CACHE = 'anchorwatch-web-v1.7.2';
 // Tuiles de carte : cache séparé, conservé d'une version à l'autre.
 const TILES = 'anchorwatch-tiles';
 const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'tiles.openseamap.org'];
@@ -11,7 +11,9 @@ const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', '.
   ...LANGS.map((l) => `./lang/${l}.js`)];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' contourne le cache HTTP du navigateur, sinon une version périmée peut être reprise.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
