@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Heitä pelastusrengas</b> ja valo, määrää miehistön jäsen, joka <b>ei koskaan päästä henkilöä silmistään</b>, ja kutsu <b>MAYDAY</b> (VHF 16 tai DSC-painike) yllä olevalla sijainnilla.',
   'mob.noFix': 'MOB: ei GPS-sijaintia! Kirjaa aika, kurssi ja nopeus.', 'mob.hold': 'Pidä MOB-painiketta painettuna 1 sekunti.',
   'mob.aria': 'Mies yli laidan: pidä painettuna', 'lb.k.mob': 'MIES YLI LAIDAN (MOB)',
+
+  // 1.7
+  'bt.title': 'Veneeni', 'bt.name': 'Veneen nimi', 'bt.call': 'Kutsutunnus', 'bt.reg': 'Rekisteritunnus',
+  'bt.mmsiErr': 'MMSI-numerossa on 9 numeroa (Suomessa 230…).', 'bt.model': 'Malli ja mitat',
+  'bt.brand': 'Merkki…', 'bt.pick': 'Valitse malli…', 'bt.loa': 'Kokonaispituus', 'bt.beam': 'Leveys',
+  'bt.draft': 'Syväys', 'bt.disp': 'Uppouma',
+  'bt.note': 'Mallin valinta täyttää mitat ja asettaa purje- tai moottorivenetyylin. Valmistajan suuntaa-antavat arvot vaihtelevat vuosimallin ja kölin mukaan: tarkista ja korjaa tarvittaessa.',
+  'bt.applied': 'Mallin {m} tiedot otettu käyttöön.', 'bt.keel': 'Syväys {d}: ≈ {c} kölin alla', 'bt.sweep': 'perän kiertoympyrä ≈ {r}',
+  'bt.callTitle': 'Hätäkutsusi', 'bt.thisIs': 'tässä', 'bt.yours': 'Veneesi',
 };

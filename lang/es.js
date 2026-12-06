@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Lance el aro salvavidas</b> y la luz, designe a un tripulante que <b>no pierda nunca de vista a la persona</b> y llame <b>MAYDAY</b> (VHF 16 o botón DSC) dando la posición de arriba.',
   'mob.noFix': 'MOB: ¡sin posición GPS! Anote la hora, el rumbo y la velocidad.', 'mob.hold': 'Mantenga pulsado el botón MOB 1 segundo.',
   'mob.aria': 'Hombre al agua: mantener pulsado', 'lb.k.mob': 'HOMBRE AL AGUA (MOB)',
+
+  // 1.7
+  'bt.title': 'Mi barco', 'bt.name': 'Nombre del barco', 'bt.call': 'Distintivo de llamada', 'bt.reg': 'Matrícula',
+  'bt.mmsiErr': 'El MMSI tiene 9 cifras (224… o 225… para España).', 'bt.model': 'Modelo y dimensiones',
+  'bt.brand': 'Marca…', 'bt.pick': 'Elegir el modelo…', 'bt.loa': 'Eslora total', 'bt.beam': 'Manga',
+  'bt.draft': 'Calado', 'bt.disp': 'Desplazamiento',
+  'bt.note': 'Elegir un modelo rellena las dimensiones y ajusta el estilo velero o motor. Valores orientativos del fabricante, que varían según el año y la quilla: compruébelos y corríjalos si es necesario.',
+  'bt.applied': 'Datos del {m} aplicados.', 'bt.keel': 'Calado {d}: ≈ {c} bajo la quilla', 'bt.sweep': 'círculo barrido por la popa ≈ {r}',
+  'bt.callTitle': 'Su llamada de socorro', 'bt.thisIs': 'aquí', 'bt.yours': 'Su barco',
 };

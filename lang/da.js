@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Kast redningskransen</b> og lyset, udpeg et besætningsmedlem, der <b>aldrig slipper personen med øjnene</b>, og kald <b>MAYDAY</b> (VHF 16 eller DSC-knap) med positionen ovenfor.',
   'mob.noFix': 'MOB: ingen GPS-position! Notér tid, kurs og fart.', 'mob.hold': 'Hold MOB-knappen inde i 1 sekund.',
   'mob.aria': 'Mand over bord: hold inde', 'lb.k.mob': 'MAND OVER BORD (MOB)',
+
+  // 1.7
+  'bt.title': 'Min båd', 'bt.name': 'Bådens navn', 'bt.call': 'Kaldesignal', 'bt.reg': 'Registrering',
+  'bt.mmsiErr': 'Et MMSI har 9 cifre (219… eller 220… for Danmark).', 'bt.model': 'Model og mål',
+  'bt.brand': 'Mærke…', 'bt.pick': 'Vælg modellen…', 'bt.loa': 'Længde overalt', 'bt.beam': 'Bredde',
+  'bt.draft': 'Dybgang', 'bt.disp': 'Deplacement',
+  'bt.note': 'Valg af model udfylder målene og sætter stilen til sejl- eller motorbåd. Vejledende værftsværdier, der varierer med årgang og køl: kontrollér og ret dem om nødvendigt.',
+  'bt.applied': 'Data for {m} anvendt.', 'bt.keel': 'Dybgang {d}: ≈ {c} under kølen', 'bt.sweep': 'cirkel som agterenden svinger ≈ {r}',
+  'bt.callTitle': 'Dit nødopkald', 'bt.thisIs': 'dette er', 'bt.yours': 'Din båd',
 };

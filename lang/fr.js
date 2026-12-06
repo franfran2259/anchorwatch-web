@@ -277,4 +277,13 @@ export default {
   'mob.tips': '<b>Lancez la bouée</b> et le feu, désignez un équipier qui ne quitte <b>jamais la personne des yeux</b>, appelez <b>MAYDAY</b> (VHF 16 ou bouton DSC) en donnant la position ci-dessus.',
   'mob.noFix': 'MOB : aucune position GPS ! Notez l’heure, le cap et la vitesse.', 'mob.hold': 'Maintenez le bouton MOB appuyé 1 seconde.',
   'mob.aria': 'Homme à la mer : maintenir appuyé', 'lb.k.mob': 'HOMME À LA MER (MOB)',
+
+  // 1.7 : mon bateau
+  'bt.title': 'Mon bateau', 'bt.name': 'Nom du bateau', 'bt.call': 'Indicatif radio', 'bt.reg': 'Immatriculation',
+  'bt.mmsiErr': 'Le MMSI compte 9 chiffres (227… ou 228… pour la France).', 'bt.model': 'Modèle et dimensions',
+  'bt.brand': 'Marque…', 'bt.pick': 'Choisir le modèle…', 'bt.loa': 'Longueur hors-tout', 'bt.beam': 'Largeur',
+  'bt.draft': 'Tirant d’eau', 'bt.disp': 'Déplacement',
+  'bt.note': 'Choisir un modèle remplit les dimensions et règle le style voilier ou moteur. Valeurs indicatives du constructeur, variables selon l’année et la quille : vérifiez-les et corrigez-les si besoin.',
+  'bt.applied': 'Données du {m} appliquées.', 'bt.keel': 'Tirant d’eau {d} : ≈ {c} sous la quille', 'bt.sweep': 'cercle balayé par la poupe ≈ {r}',
+  'bt.callTitle': 'Votre appel de détresse', 'bt.thisIs': 'ici', 'bt.yours': 'Votre bateau',
 };

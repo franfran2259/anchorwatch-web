@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Kasta livbojen</b> och ljuset, utse en besättningsmedlem som <b>aldrig släpper personen med blicken</b> och anropa <b>MAYDAY</b> (VHF 16 eller DSC-knapp) med positionen ovan.',
   'mob.noFix': 'MOB: ingen GPS-position! Anteckna tid, kurs och fart.', 'mob.hold': 'Håll in MOB-knappen i 1 sekund.',
   'mob.aria': 'Man överbord: håll intryckt', 'lb.k.mob': 'MAN ÖVERBORD (MOB)',
+
+  // 1.7
+  'bt.title': 'Min båt', 'bt.name': 'Båtens namn', 'bt.call': 'Anropssignal', 'bt.reg': 'Registrering',
+  'bt.mmsiErr': 'Ett MMSI har 9 siffror (265… eller 266… för Sverige).', 'bt.model': 'Modell och mått',
+  'bt.brand': 'Märke…', 'bt.pick': 'Välj modell…', 'bt.loa': 'Längd över allt', 'bt.beam': 'Bredd',
+  'bt.draft': 'Djupgående', 'bt.disp': 'Deplacement',
+  'bt.note': 'Att välja en modell fyller i måtten och ställer in segel- eller motorbåtsstil. Ungefärliga varvsvärden som varierar med årsmodell och köl: kontrollera och rätta vid behov.',
+  'bt.applied': 'Data för {m} tillämpade.', 'bt.keel': 'Djupgående {d}: ≈ {c} under kölen', 'bt.sweep': 'cirkel som aktern sveper ≈ {r}',
+  'bt.callTitle': 'Ditt nödanrop', 'bt.thisIs': 'detta är', 'bt.yours': 'Din båt',
 };

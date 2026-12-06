@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Throw the lifebuoy</b> and light, assign a crew member to <b>never take their eyes off the person</b>, call <b>MAYDAY</b> (VHF 16 or DSC button) giving the position above.',
   'mob.noFix': 'MOB: no GPS position! Note the time, heading and speed.', 'mob.hold': 'Hold the MOB button for 1 second.',
   'mob.aria': 'Man overboard: press and hold', 'lb.k.mob': 'MAN OVERBOARD (MOB)',
+
+  // 1.7: my boat
+  'bt.title': 'My boat', 'bt.name': 'Boat name', 'bt.call': 'Call sign', 'bt.reg': 'Registration',
+  'bt.mmsiErr': 'An MMSI has 9 digits (e.g. 235… or 232… for the UK).', 'bt.model': 'Model and dimensions',
+  'bt.brand': 'Brand…', 'bt.pick': 'Choose the model…', 'bt.loa': 'Length overall', 'bt.beam': 'Beam',
+  'bt.draft': 'Draft', 'bt.disp': 'Displacement',
+  'bt.note': 'Choosing a model fills in the dimensions and sets sailboat or motorboat style. Indicative builder values, which vary with year and keel: check and correct them if needed.',
+  'bt.applied': '{m} data applied.', 'bt.keel': 'Draft {d}: ≈ {c} under the keel', 'bt.sweep': 'circle swept by the stern ≈ {r}',
+  'bt.callTitle': 'Your distress call', 'bt.thisIs': 'this is', 'bt.yours': 'Your boat',
 };

@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>抛出救生圈</b>和示位灯，指定一名船员<b>始终盯住落水者</b>，并报告上方位置呼叫 <b>MAYDAY</b>（VHF 16 或 DSC 按键，中国海上搜救 12395）。',
   'mob.noFix': 'MOB：没有 GPS 位置！请记下时间、航向和航速。', 'mob.hold': '请按住 MOB 按钮 1 秒。',
   'mob.aria': '人员落水：长按', 'lb.k.mob': '人员落水（MOB）',
+
+  // 1.7
+  'bt.title': '我的船', 'bt.name': '船名', 'bt.call': '呼号', 'bt.reg': '船舶登记号',
+  'bt.mmsiErr': 'MMSI 为 9 位数字（中国为 412…、413… 或 414…）。', 'bt.model': '型号与尺寸',
+  'bt.brand': '品牌…', 'bt.pick': '选择型号…', 'bt.loa': '总长', 'bt.beam': '型宽',
+  'bt.draft': '吃水', 'bt.disp': '排水量',
+  'bt.note': '选择型号会填入尺寸，并设置帆船或机动艇样式。数据为厂家参考值，因年份和龙骨而异：请核对并在需要时修改。',
+  'bt.applied': '已应用 {m} 的数据。', 'bt.keel': '吃水 {d}：龙骨下 ≈ {c}', 'bt.sweep': '船尾扫过的圆 ≈ {r}',
+  'bt.callTitle': '您的遇险呼叫', 'bt.thisIs': '这里是', 'bt.yours': '您的船',
 };

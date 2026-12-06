@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Gooi de reddingsboei</b> en het licht, wijs een bemanningslid aan dat de persoon <b>nooit uit het oog verliest</b> en roep <b>MAYDAY</b> (VHF 16 of DSC-knop) met de positie hierboven.',
   'mob.noFix': 'MOB: geen GPS-positie! Noteer tijd, koers en snelheid.', 'mob.hold': 'Houd de MOB-knop 1 seconde ingedrukt.',
   'mob.aria': 'Man overboord: ingedrukt houden', 'lb.k.mob': 'MAN OVERBOORD (MOB)',
+
+  // 1.7
+  'bt.title': 'Mijn boot', 'bt.name': 'Naam van de boot', 'bt.call': 'Roepnaam', 'bt.reg': 'Registratie',
+  'bt.mmsiErr': 'Een MMSI heeft 9 cijfers (244… of 246… voor Nederland).', 'bt.model': 'Model en afmetingen',
+  'bt.brand': 'Merk…', 'bt.pick': 'Kies het model…', 'bt.loa': 'Lengte over alles', 'bt.beam': 'Breedte',
+  'bt.draft': 'Diepgang', 'bt.disp': 'Waterverplaatsing',
+  'bt.note': 'Een model kiezen vult de afmetingen in en zet de stijl op zeil- of motorboot. Indicatieve werfwaarden, afhankelijk van bouwjaar en kiel: controleer en corrigeer ze zo nodig.',
+  'bt.applied': 'Gegevens van de {m} toegepast.', 'bt.keel': 'Diepgang {d}: ≈ {c} onder de kiel', 'bt.sweep': 'cirkel van het hek ≈ {r}',
+  'bt.callTitle': 'Uw noodoproep', 'bt.thisIs': 'hier is', 'bt.yours': 'Uw boot',
 };

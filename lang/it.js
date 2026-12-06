@@ -264,4 +264,13 @@ export default {
   'mob.tips': '<b>Lancia il salvagente</b> e la luce, incarica un membro dell’equipaggio di <b>non perdere mai di vista la persona</b>, chiama <b>MAYDAY</b> (VHF 16 o tasto DSC) dando la posizione qui sopra.',
   'mob.noFix': 'MOB: nessuna posizione GPS! Annota ora, rotta e velocità.', 'mob.hold': 'Tieni premuto il tasto MOB per 1 secondo.',
   'mob.aria': 'Uomo a mare: tenere premuto', 'lb.k.mob': 'UOMO A MARE (MOB)',
+
+  // 1.7
+  'bt.title': 'La mia barca', 'bt.name': 'Nome della barca', 'bt.call': 'Nominativo radio', 'bt.reg': 'Immatricolazione',
+  'bt.mmsiErr': 'L’MMSI ha 9 cifre (247… per l’Italia).', 'bt.model': 'Modello e dimensioni',
+  'bt.brand': 'Marca…', 'bt.pick': 'Scegli il modello…', 'bt.loa': 'Lunghezza fuori tutto', 'bt.beam': 'Larghezza',
+  'bt.draft': 'Pescaggio', 'bt.disp': 'Dislocamento',
+  'bt.note': 'Scegliere un modello compila le dimensioni e imposta lo stile vela o motore. Valori indicativi del cantiere, variabili secondo anno e chiglia: verificali e correggili se serve.',
+  'bt.applied': 'Dati della {m} applicati.', 'bt.keel': 'Pescaggio {d}: ≈ {c} sotto la chiglia', 'bt.sweep': 'cerchio descritto dalla poppa ≈ {r}',
+  'bt.callTitle': 'La tua chiamata di soccorso', 'bt.thisIs': 'qui', 'bt.yours': 'La tua barca',
 };
