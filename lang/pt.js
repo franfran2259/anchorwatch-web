@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Aviso aos navegantes: objeto à deriva, aviso meteorológico… «<b>SÉCURITÉ</b> ×3».',
   'v.tip': 'Fale devagar, soletre o nome se necessário e <b>tenha a posição à mão</b>: aparece no ecrã inicial da app (GPS).',
   'v.alpha': 'Alfabeto',
+
+  // 1.6
+  'set.boat': 'Tipo de barco', 'boat.sail': 'Veleiro', 'boat.motor': 'Motor',
+  'set.boatNote': 'Motor: o adornamento fica oculto e o barco é desenhado como lancha. Veleiro: inclinómetro e adornamento no diário.',
+  'wp.title': 'Pontos GPS', 'wp.save': 'Guardar a minha posição como:', 'wp.open': 'Ver os pontos ({n})',
+  'wp.empty': 'Nenhum ponto guardado.', 'wp.cat.fish': 'Pesca', 'wp.cat.anchor': 'Fundeadouro', 'wp.cat.danger': 'Perigo',
+  'wp.cat.other': 'Ponto', 'wp.cat.mob': 'Homem ao mar', 'wp.saved': 'Ponto «{n}» guardado.', 'wp.rename': 'Nome do ponto',
+  'wp.del': 'Apagar este ponto?', 'wp.guide': 'Ir', 'wp.gpx': '⤴︎ Exportar em GPX', 'wp.file': 'pontos',
+  'wp.nearest': 'Mais próximo: {n} a {d}', 'wp.noFix': 'Sem posição GPS precisa: ponto não guardado.',
+  'gd.dist': 'Distância', 'gd.bearing': 'Marcação',
+  'gd.refCompass': 'Seta segundo a bússola: aponte o topo do telemóvel para a proa.',
+  'gd.refCog': 'Seta segundo o rumo GPS (COG): continue a avançar para que se mantenha correta.',
+  'gd.refNorth': 'Sem bússola nem velocidade: seta em relação ao norte (N). Toque na seta para ativar a bússola.',
+  'gd.arrived': 'Chegou (dentro da precisão do GPS).', 'gd.eta': 'chegada em ≈ {d}',
+  'mob.title': 'HOMEM AO MAR', 'mob.end': 'Terminar MOB', 'mob.endConfirm': 'Terminar o procedimento de homem ao mar? O ponto fica guardado.',
+  'mob.since': 'há {d}', 'mob.pos': 'Posição da queda',
+  'mob.tips': '<b>Lance a boia</b> e a luz, designe um tripulante que <b>nunca perca a pessoa de vista</b> e chame <b>MAYDAY</b> (VHF 16 ou botão DSC) dando a posição acima.',
+  'mob.noFix': 'MOB: sem posição GPS! Anote a hora, o rumo e a velocidade.', 'mob.hold': 'Mantenha o botão MOB premido 1 segundo.',
+  'mob.aria': 'Homem ao mar: manter premido', 'lb.k.mob': 'HOMEM AO MAR (MOB)',
 };

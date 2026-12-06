@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Safety information: drifting object, weather warning… “<b>SÉCURITÉ</b> ×3”.',
   'v.tip': 'Speak slowly, spell the name if needed, and <b>keep your position at hand</b>: it is shown on the app’s home screen (GPS).',
   'v.alpha': 'Phonetic alphabet',
+
+  // 1.6: boat type, GPS points, guidance, man overboard
+  'set.boat': 'Boat type', 'boat.sail': 'Sailboat', 'boat.motor': 'Motorboat',
+  'set.boatNote': 'Motorboat: heel is hidden and the boat is drawn as a motor cruiser. Sailboat: inclinometer and heel in the logbook.',
+  'wp.title': 'GPS points', 'wp.save': 'Save my position as:', 'wp.open': 'Show points ({n})',
+  'wp.empty': 'No saved points.', 'wp.cat.fish': 'Fishing', 'wp.cat.anchor': 'Anchorage', 'wp.cat.danger': 'Danger',
+  'wp.cat.other': 'Point', 'wp.cat.mob': 'Man overboard', 'wp.saved': 'Point “{n}” saved.', 'wp.rename': 'Point name',
+  'wp.del': 'Delete this point?', 'wp.guide': 'Go to', 'wp.gpx': '⤴︎ Export as GPX', 'wp.file': 'points',
+  'wp.nearest': 'Nearest: {n} at {d}', 'wp.noFix': 'No accurate GPS position: point not saved.',
+  'gd.dist': 'Distance', 'gd.bearing': 'Bearing',
+  'gd.refCompass': 'Arrow from the compass: hold the top of the phone towards the bow.',
+  'gd.refCog': 'Arrow from GPS course (COG): keep moving for it to stay right.',
+  'gd.refNorth': 'No compass and no speed: arrow relative to north (N). Tap the arrow to enable the compass.',
+  'gd.arrived': 'You are there (within GPS accuracy).', 'gd.eta': 'arrival in ≈ {d}',
+  'mob.title': 'MAN OVERBOARD', 'mob.end': 'End MOB', 'mob.endConfirm': 'End the man overboard procedure? The point stays saved.',
+  'mob.since': '{d} ago', 'mob.pos': 'Position of the fall',
+  'mob.tips': '<b>Throw the lifebuoy</b> and light, assign a crew member to <b>never take their eyes off the person</b>, call <b>MAYDAY</b> (VHF 16 or DSC button) giving the position above.',
+  'mob.noFix': 'MOB: no GPS position! Note the time, heading and speed.', 'mob.hold': 'Hold the MOB button for 1 second.',
+  'mob.aria': 'Man overboard: press and hold', 'lb.k.mob': 'MAN OVERBOARD (MOB)',
 };

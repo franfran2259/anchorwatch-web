@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Aviso a los navegantes: objeto a la deriva, aviso meteo… «<b>SÉCURITÉ</b> ×3».',
   'v.tip': 'Hable despacio, deletree el nombre si hace falta y <b>tenga la posición a mano</b>: aparece en la pantalla de inicio de la app (GPS).',
   'v.alpha': 'Alfabeto',
+
+  // 1.6
+  'set.boat': 'Tipo de barco', 'boat.sail': 'Velero', 'boat.motor': 'Motor',
+  'set.boatNote': 'Motor: la escora se oculta y el barco se dibuja como lancha. Velero: inclinómetro y escora en el cuaderno.',
+  'wp.title': 'Puntos GPS', 'wp.save': 'Guardar mi posición como:', 'wp.open': 'Ver los puntos ({n})',
+  'wp.empty': 'Ningún punto guardado.', 'wp.cat.fish': 'Pesca', 'wp.cat.anchor': 'Fondeo', 'wp.cat.danger': 'Peligro',
+  'wp.cat.other': 'Punto', 'wp.cat.mob': 'Hombre al agua', 'wp.saved': 'Punto «{n}» guardado.', 'wp.rename': 'Nombre del punto',
+  'wp.del': '¿Borrar este punto?', 'wp.guide': 'Ir', 'wp.gpx': '⤴︎ Exportar en GPX', 'wp.file': 'puntos',
+  'wp.nearest': 'Más cercano: {n} a {d}', 'wp.noFix': 'Sin posición GPS precisa: punto no guardado.',
+  'gd.dist': 'Distancia', 'gd.bearing': 'Demora',
+  'gd.refCompass': 'Flecha según la brújula: apunte la parte superior del teléfono hacia proa.',
+  'gd.refCog': 'Flecha según el rumbo GPS (COG): avance para que siga siendo correcta.',
+  'gd.refNorth': 'Sin brújula ni velocidad: flecha respecto al norte (N). Toque la flecha para activar la brújula.',
+  'gd.arrived': 'Ha llegado (dentro de la precisión del GPS).', 'gd.eta': 'llegada en ≈ {d}',
+  'mob.title': 'HOMBRE AL AGUA', 'mob.end': 'Terminar MOB', 'mob.endConfirm': '¿Terminar el procedimiento de hombre al agua? El punto queda guardado.',
+  'mob.since': 'hace {d}', 'mob.pos': 'Posición de la caída',
+  'mob.tips': '<b>Lance el aro salvavidas</b> y la luz, designe a un tripulante que <b>no pierda nunca de vista a la persona</b> y llame <b>MAYDAY</b> (VHF 16 o botón DSC) dando la posición de arriba.',
+  'mob.noFix': 'MOB: ¡sin posición GPS! Anote la hora, el rumbo y la velocidad.', 'mob.hold': 'Mantenga pulsado el botón MOB 1 segundo.',
+  'mob.aria': 'Hombre al agua: mantener pulsado', 'lb.k.mob': 'HOMBRE AL AGUA (MOB)',
 };

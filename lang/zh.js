@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': '航行警告：漂浮物、气象警报…“<b>SÉCURITÉ</b> ×3”。',
   'v.tip': '慢慢说，必要时用字母解释表拼读船名，<b>准备好位置</b>：应用主页（GPS）上有显示。',
   'v.alpha': '字母解释表',
+
+  // 1.6
+  'set.boat': '船型', 'boat.sail': '帆船', 'boat.motor': '机动艇',
+  'set.boatNote': '机动艇：隐藏横倾，船以机动艇外形显示。帆船：倾斜仪及航海日志中的横倾。',
+  'wp.title': 'GPS 航点', 'wp.save': '将当前位置保存为：', 'wp.open': '查看航点（{n}）',
+  'wp.empty': '没有保存的航点。', 'wp.cat.fish': '钓点', 'wp.cat.anchor': '锚地', 'wp.cat.danger': '危险',
+  'wp.cat.other': '航点', 'wp.cat.mob': '人员落水', 'wp.saved': '航点“{n}”已保存。', 'wp.rename': '航点名称',
+  'wp.del': '删除此航点？', 'wp.guide': '前往', 'wp.gpx': '⤴︎ 导出为 GPX', 'wp.file': 'points',
+  'wp.nearest': '最近：{n}，{d}', 'wp.noFix': '没有精确的 GPS 位置：航点未保存。',
+  'gd.dist': '距离', 'gd.bearing': '方位',
+  'gd.refCompass': '箭头依据罗经：请将手机顶端朝向船首。',
+  'gd.refCog': '箭头依据 GPS 航向（COG）：保持前进以使其准确。',
+  'gd.refNorth': '没有罗经也没有航速：箭头以北（N）为基准。点击箭头启用罗经。',
+  'gd.arrived': '已到达（在 GPS 精度范围内）。', 'gd.eta': '约 {d} 后到达',
+  'mob.title': '有人落水', 'mob.end': '结束 MOB', 'mob.endConfirm': '结束人员落水程序？航点仍会保留。',
+  'mob.since': '{d} 前', 'mob.pos': '落水位置',
+  'mob.tips': '<b>抛出救生圈</b>和示位灯，指定一名船员<b>始终盯住落水者</b>，并报告上方位置呼叫 <b>MAYDAY</b>（VHF 16 或 DSC 按键，中国海上搜救 12395）。',
+  'mob.noFix': 'MOB：没有 GPS 位置！请记下时间、航向和航速。', 'mob.hold': '请按住 MOB 按钮 1 秒。',
+  'mob.aria': '人员落水：长按', 'lb.k.mob': '人员落水（MOB）',
 };

@@ -258,4 +258,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Avis aux navigateurs : objet dérivant, avis météo… « <b>SÉCURITÉ</b> ×3 ».',
   'v.tip': 'Parlez lentement, épelez le nom si besoin, et <b>gardez la position à portée</b> : elle est affichée sur l’écran d’accueil de l’app (GPS).',
   'v.alpha': 'Alphabet',
+
+  // 1.6 : type de bateau, points GPS, guidage, homme à la mer
+  'set.boat': 'Type de bateau', 'boat.sail': 'Voilier', 'boat.motor': 'Moteur',
+  'set.boatNote': 'Moteur : la gîte est masquée et le bateau est dessiné en vedette. Voilier : inclinomètre et gîte dans le carnet.',
+  'wp.title': 'Points GPS', 'wp.save': 'Enregistrer ma position comme :', 'wp.open': 'Voir les points ({n})',
+  'wp.empty': 'Aucun point enregistré.', 'wp.cat.fish': 'Pêche', 'wp.cat.anchor': 'Mouillage', 'wp.cat.danger': 'Danger',
+  'wp.cat.other': 'Point', 'wp.cat.mob': 'Homme à la mer', 'wp.saved': 'Point « {n} » enregistré.', 'wp.rename': 'Nom du point',
+  'wp.del': 'Supprimer ce point ?', 'wp.guide': 'Y aller', 'wp.gpx': '⤴︎ Exporter en GPX', 'wp.file': 'points',
+  'wp.nearest': 'Plus proche : {n} à {d}', 'wp.noFix': 'Pas de position GPS précise : point non enregistré.',
+  'gd.dist': 'Distance', 'gd.bearing': 'Relèvement',
+  'gd.refCompass': 'Flèche selon la boussole : tenez le haut du téléphone vers l’avant du bateau.',
+  'gd.refCog': 'Flèche selon la route GPS (COG) : avancez pour qu’elle reste juste.',
+  'gd.refNorth': 'Ni boussole ni vitesse : flèche par rapport au nord (N). Touchez la flèche pour activer la boussole.',
+  'gd.arrived': 'Vous y êtes (à la précision du GPS près).', 'gd.eta': 'arrivée dans ≈ {d}',
+  'mob.title': 'HOMME À LA MER', 'mob.end': 'Terminer MOB', 'mob.endConfirm': 'Terminer la procédure homme à la mer ? Le point reste enregistré.',
+  'mob.since': 'il y a {d}', 'mob.pos': 'Position de la chute',
+  'mob.tips': '<b>Lancez la bouée</b> et le feu, désignez un équipier qui ne quitte <b>jamais la personne des yeux</b>, appelez <b>MAYDAY</b> (VHF 16 ou bouton DSC) en donnant la position ci-dessus.',
+  'mob.noFix': 'MOB : aucune position GPS ! Notez l’heure, le cap et la vitesse.', 'mob.hold': 'Maintenez le bouton MOB appuyé 1 seconde.',
+  'mob.aria': 'Homme à la mer : maintenir appuyé', 'lb.k.mob': 'HOMME À LA MER (MOB)',
 };

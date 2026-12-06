@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Bericht aan de scheepvaart: drijvend voorwerp, weerbericht… „<b>SÉCURITÉ</b> ×3”.',
   'v.tip': 'Spreek langzaam, spel de naam zo nodig en <b>houd de positie bij de hand</b>: die staat op het beginscherm van de app (GPS).',
   'v.alpha': 'Spellingsalfabet',
+
+  // 1.6
+  'set.boat': 'Type boot', 'boat.sail': 'Zeilboot', 'boat.motor': 'Motorboot',
+  'set.boatNote': 'Motorboot: de helling is verborgen en de boot wordt als motorjacht getekend. Zeilboot: hellingmeter en helling in het logboek.',
+  'wp.title': 'GPS-punten', 'wp.save': 'Mijn positie opslaan als:', 'wp.open': 'Punten bekijken ({n})',
+  'wp.empty': 'Geen punten opgeslagen.', 'wp.cat.fish': 'Vissen', 'wp.cat.anchor': 'Ankerplaats', 'wp.cat.danger': 'Gevaar',
+  'wp.cat.other': 'Punt', 'wp.cat.mob': 'Man overboord', 'wp.saved': 'Punt ‘{n}’ opgeslagen.', 'wp.rename': 'Naam van het punt',
+  'wp.del': 'Dit punt verwijderen?', 'wp.guide': 'Ga naar', 'wp.gpx': '⤴︎ Exporteren als GPX', 'wp.file': 'punten',
+  'wp.nearest': 'Dichtstbij: {n} op {d}', 'wp.noFix': 'Geen nauwkeurige GPS-positie: punt niet opgeslagen.',
+  'gd.dist': 'Afstand', 'gd.bearing': 'Peiling',
+  'gd.refCompass': 'Pijl volgens het kompas: houd de bovenkant van de telefoon naar de boeg.',
+  'gd.refCog': 'Pijl volgens de GPS-koers (COG): blijf varen zodat hij klopt.',
+  'gd.refNorth': 'Geen kompas en geen snelheid: pijl ten opzichte van het noorden (N). Tik op de pijl om het kompas aan te zetten.',
+  'gd.arrived': 'U bent er (binnen de GPS-nauwkeurigheid).', 'gd.eta': 'aankomst over ≈ {d}',
+  'mob.title': 'MAN OVERBOORD', 'mob.end': 'MOB beëindigen', 'mob.endConfirm': 'De man-overboordprocedure beëindigen? Het punt blijft opgeslagen.',
+  'mob.since': '{d} geleden', 'mob.pos': 'Positie van de val',
+  'mob.tips': '<b>Gooi de reddingsboei</b> en het licht, wijs een bemanningslid aan dat de persoon <b>nooit uit het oog verliest</b> en roep <b>MAYDAY</b> (VHF 16 of DSC-knop) met de positie hierboven.',
+  'mob.noFix': 'MOB: geen GPS-positie! Noteer tijd, koers en snelheid.', 'mob.hold': 'Houd de MOB-knop 1 seconde ingedrukt.',
+  'mob.aria': 'Man overboord: ingedrukt houden', 'lb.k.mob': 'MAN OVERBOORD (MOB)',
 };

@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Avviso ai naviganti: oggetto alla deriva, avviso meteo… «<b>SÉCURITÉ</b> ×3».',
   'v.tip': 'Parla lentamente, scandisci il nome se serve e <b>tieni la posizione a portata di mano</b>: è nella schermata iniziale dell’app (GPS).',
   'v.alpha': 'Alfabeto',
+
+  // 1.6
+  'set.boat': 'Tipo di barca', 'boat.sail': 'Barca a vela', 'boat.motor': 'Motore',
+  'set.boatNote': 'Motore: lo sbandamento è nascosto e la barca è disegnata come motoscafo. Vela: inclinometro e sbandamento nel giornale.',
+  'wp.title': 'Punti GPS', 'wp.save': 'Salva la mia posizione come:', 'wp.open': 'Vedi i punti ({n})',
+  'wp.empty': 'Nessun punto salvato.', 'wp.cat.fish': 'Pesca', 'wp.cat.anchor': 'Ancoraggio', 'wp.cat.danger': 'Pericolo',
+  'wp.cat.other': 'Punto', 'wp.cat.mob': 'Uomo a mare', 'wp.saved': 'Punto «{n}» salvato.', 'wp.rename': 'Nome del punto',
+  'wp.del': 'Eliminare questo punto?', 'wp.guide': 'Vai', 'wp.gpx': '⤴︎ Esporta in GPX', 'wp.file': 'punti',
+  'wp.nearest': 'Più vicino: {n} a {d}', 'wp.noFix': 'Nessuna posizione GPS precisa: punto non salvato.',
+  'gd.dist': 'Distanza', 'gd.bearing': 'Rilevamento',
+  'gd.refCompass': 'Freccia secondo la bussola: tieni la parte alta del telefono verso prua.',
+  'gd.refCog': 'Freccia secondo la rotta GPS (COG): continua ad avanzare perché resti giusta.',
+  'gd.refNorth': 'Né bussola né velocità: freccia rispetto al nord (N). Tocca la freccia per attivare la bussola.',
+  'gd.arrived': 'Sei arrivato (entro la precisione del GPS).', 'gd.eta': 'arrivo tra ≈ {d}',
+  'mob.title': 'UOMO A MARE', 'mob.end': 'Termina MOB', 'mob.endConfirm': 'Terminare la procedura uomo a mare? Il punto resta salvato.',
+  'mob.since': '{d} fa', 'mob.pos': 'Posizione della caduta',
+  'mob.tips': '<b>Lancia il salvagente</b> e la luce, incarica un membro dell’equipaggio di <b>non perdere mai di vista la persona</b>, chiama <b>MAYDAY</b> (VHF 16 o tasto DSC) dando la posizione qui sopra.',
+  'mob.noFix': 'MOB: nessuna posizione GPS! Annota ora, rotta e velocità.', 'mob.hold': 'Tieni premuto il tasto MOB per 1 secondo.',
+  'mob.aria': 'Uomo a mare: tenere premuto', 'lb.k.mob': 'UOMO A MARE (MOB)',
 };

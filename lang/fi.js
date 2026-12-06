@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Turvallisuustiedote: ajelehtiva esine, säävaroitus… ”<b>SÉCURITÉ</b> ×3”.',
   'v.tip': 'Puhu hitaasti, tavaa nimi tarvittaessa ja <b>pidä sijainti käden ulottuvilla</b>: se näkyy sovelluksen aloitusnäytöllä (GPS).',
   'v.alpha': 'Tavausaakkoset',
+
+  // 1.6
+  'set.boat': 'Venetyyppi', 'boat.sail': 'Purjevene', 'boat.motor': 'Moottorivene',
+  'set.boatNote': 'Moottorivene: kallistus piilotetaan ja vene piirretään moottoriveneenä. Purjevene: kallistusmittari ja kallistus lokikirjaan.',
+  'wp.title': 'GPS-pisteet', 'wp.save': 'Tallenna sijaintini:', 'wp.open': 'Näytä pisteet ({n})',
+  'wp.empty': 'Ei tallennettuja pisteitä.', 'wp.cat.fish': 'Kalastus', 'wp.cat.anchor': 'Ankkurointi', 'wp.cat.danger': 'Vaara',
+  'wp.cat.other': 'Piste', 'wp.cat.mob': 'Mies yli laidan', 'wp.saved': 'Piste ”{n}” tallennettu.', 'wp.rename': 'Pisteen nimi',
+  'wp.del': 'Poistetaanko tämä piste?', 'wp.guide': 'Mene', 'wp.gpx': '⤴︎ Vie GPX-muodossa', 'wp.file': 'pisteet',
+  'wp.nearest': 'Lähin: {n}, {d}', 'wp.noFix': 'Ei tarkkaa GPS-sijaintia: pistettä ei tallennettu.',
+  'gd.dist': 'Etäisyys', 'gd.bearing': 'Suuntima',
+  'gd.refCompass': 'Nuoli kompassin mukaan: pidä puhelimen yläreuna keulaa kohti.',
+  'gd.refCog': 'Nuoli GPS-kurssin (COG) mukaan: jatka liikettä, jotta se pysyy oikeana.',
+  'gd.refNorth': 'Ei kompassia eikä nopeutta: nuoli suhteessa pohjoiseen (P). Napauta nuolta ottaaksesi kompassin käyttöön.',
+  'gd.arrived': 'Olet perillä (GPS-tarkkuuden rajoissa).', 'gd.eta': 'perillä ≈ {d}',
+  'mob.title': 'MIES YLI LAIDAN', 'mob.end': 'Lopeta MOB', 'mob.endConfirm': 'Lopetetaanko mies yli laidan -toiminto? Piste pysyy tallessa.',
+  'mob.since': '{d} sitten', 'mob.pos': 'Putoamispaikka',
+  'mob.tips': '<b>Heitä pelastusrengas</b> ja valo, määrää miehistön jäsen, joka <b>ei koskaan päästä henkilöä silmistään</b>, ja kutsu <b>MAYDAY</b> (VHF 16 tai DSC-painike) yllä olevalla sijainnilla.',
+  'mob.noFix': 'MOB: ei GPS-sijaintia! Kirjaa aika, kurssi ja nopeus.', 'mob.hold': 'Pidä MOB-painiketta painettuna 1 sekunti.',
+  'mob.aria': 'Mies yli laidan: pidä painettuna', 'lb.k.mob': 'MIES YLI LAIDAN (MOB)',
 };

@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Navigationsadvarsel: drivende genstand, vejrvarsel… “<b>SÉCURITÉ</b> ×3”.',
   'v.tip': 'Tal langsomt, stav navnet om nødvendigt, og <b>hav positionen ved hånden</b>: den vises på appens startskærm (GPS).',
   'v.alpha': 'Bogstavering',
+
+  // 1.6
+  'set.boat': 'Bådtype', 'boat.sail': 'Sejlbåd', 'boat.motor': 'Motorbåd',
+  'set.boatNote': 'Motorbåd: krængning skjules, og båden tegnes som motorbåd. Sejlbåd: krængningsmåler og krængning i logbogen.',
+  'wp.title': 'GPS-punkter', 'wp.save': 'Gem min position som:', 'wp.open': 'Vis punkter ({n})',
+  'wp.empty': 'Ingen gemte punkter.', 'wp.cat.fish': 'Fiskeri', 'wp.cat.anchor': 'Ankerplads', 'wp.cat.danger': 'Fare',
+  'wp.cat.other': 'Punkt', 'wp.cat.mob': 'Mand over bord', 'wp.saved': 'Punkt »{n}« gemt.', 'wp.rename': 'Punktets navn',
+  'wp.del': 'Slet dette punkt?', 'wp.guide': 'Gå til', 'wp.gpx': '⤴︎ Eksportér som GPX', 'wp.file': 'punkter',
+  'wp.nearest': 'Nærmeste: {n} på {d}', 'wp.noFix': 'Ingen præcis GPS-position: punktet er ikke gemt.',
+  'gd.dist': 'Afstand', 'gd.bearing': 'Pejling',
+  'gd.refCompass': 'Pil efter kompasset: hold telefonens top mod stævnen.',
+  'gd.refCog': 'Pil efter GPS-kursen (COG): fortsæt fremad, så den forbliver korrekt.',
+  'gd.refNorth': 'Hverken kompas eller fart: pil i forhold til nord (N). Tryk på pilen for at aktivere kompasset.',
+  'gd.arrived': 'Du er fremme (inden for GPS-præcisionen).', 'gd.eta': 'ankomst om ≈ {d}',
+  'mob.title': 'MAND OVER BORD', 'mob.end': 'Afslut MOB', 'mob.endConfirm': 'Afslut mand over bord-proceduren? Punktet forbliver gemt.',
+  'mob.since': 'for {d} siden', 'mob.pos': 'Position for faldet',
+  'mob.tips': '<b>Kast redningskransen</b> og lyset, udpeg et besætningsmedlem, der <b>aldrig slipper personen med øjnene</b>, og kald <b>MAYDAY</b> (VHF 16 eller DSC-knap) med positionen ovenfor.',
+  'mob.noFix': 'MOB: ingen GPS-position! Notér tid, kurs og fart.', 'mob.hold': 'Hold MOB-knappen inde i 1 sekund.',
+  'mob.aria': 'Mand over bord: hold inde', 'lb.k.mob': 'MAND OVER BORD (MOB)',
 };

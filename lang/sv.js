@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': 'Navigationsvarning: drivande föremål, vädervarning… ”<b>SÉCURITÉ</b> ×3”.',
   'v.tip': 'Tala långsamt, bokstavera namnet vid behov och <b>ha positionen till hands</b>: den visas på appens startskärm (GPS).',
   'v.alpha': 'Bokstaveringsalfabet',
+
+  // 1.6
+  'set.boat': 'Båttyp', 'boat.sail': 'Segelbåt', 'boat.motor': 'Motorbåt',
+  'set.boatNote': 'Motorbåt: krängningen döljs och båten ritas som motorbåt. Segelbåt: krängningsmätare och krängning i loggboken.',
+  'wp.title': 'GPS-punkter', 'wp.save': 'Spara min position som:', 'wp.open': 'Visa punkter ({n})',
+  'wp.empty': 'Inga sparade punkter.', 'wp.cat.fish': 'Fiske', 'wp.cat.anchor': 'Ankring', 'wp.cat.danger': 'Fara',
+  'wp.cat.other': 'Punkt', 'wp.cat.mob': 'Man överbord', 'wp.saved': 'Punkt ”{n}” sparad.', 'wp.rename': 'Punktens namn',
+  'wp.del': 'Radera den här punkten?', 'wp.guide': 'Gå till', 'wp.gpx': '⤴︎ Exportera som GPX', 'wp.file': 'punkter',
+  'wp.nearest': 'Närmast: {n} på {d}', 'wp.noFix': 'Ingen exakt GPS-position: punkten sparades inte.',
+  'gd.dist': 'Avstånd', 'gd.bearing': 'Bäring',
+  'gd.refCompass': 'Pil enligt kompassen: håll telefonens överkant mot fören.',
+  'gd.refCog': 'Pil enligt GPS-kursen (COG): fortsätt framåt så att den stämmer.',
+  'gd.refNorth': 'Varken kompass eller fart: pil i förhållande till norr (N). Tryck på pilen för att aktivera kompassen.',
+  'gd.arrived': 'Du är framme (inom GPS-noggrannheten).', 'gd.eta': 'framme om ≈ {d}',
+  'mob.title': 'MAN ÖVERBORD', 'mob.end': 'Avsluta MOB', 'mob.endConfirm': 'Avsluta man överbord-proceduren? Punkten finns kvar.',
+  'mob.since': 'för {d} sedan', 'mob.pos': 'Position för fallet',
+  'mob.tips': '<b>Kasta livbojen</b> och ljuset, utse en besättningsmedlem som <b>aldrig släpper personen med blicken</b> och anropa <b>MAYDAY</b> (VHF 16 eller DSC-knapp) med positionen ovan.',
+  'mob.noFix': 'MOB: ingen GPS-position! Anteckna tid, kurs och fart.', 'mob.hold': 'Håll in MOB-knappen i 1 sekund.',
+  'mob.aria': 'Man överbord: håll intryckt', 'lb.k.mob': 'MAN ÖVERBORD (MOB)',
 };

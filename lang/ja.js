@@ -245,4 +245,23 @@ export default {
   'v.sH': '🟡 SÉCURITÉ', 'v.sP': '航行警報：漂流物、気象警報…「<b>SÉCURITÉ</b> ×3」。',
   'v.tip': 'ゆっくり話し、必要なら船名を欧文通話表で綴り、<b>位置をすぐ言えるように</b>：アプリのホーム画面（GPS）に表示されています。',
   'v.alpha': '欧文通話表',
+
+  // 1.6
+  'set.boat': '艇の種類', 'boat.sail': 'ヨット', 'boat.motor': 'モーターボート',
+  'set.boatNote': 'モーターボート：ヒールを非表示にし、艇をモーターボートの形で表示します。ヨット：傾斜計と航海日誌のヒール。',
+  'wp.title': 'GPS ポイント', 'wp.save': '現在位置を保存：', 'wp.open': 'ポイントを見る（{n}）',
+  'wp.empty': '保存されたポイントはありません。', 'wp.cat.fish': '釣り', 'wp.cat.anchor': '錨泊', 'wp.cat.danger': '危険',
+  'wp.cat.other': 'ポイント', 'wp.cat.mob': '落水者', 'wp.saved': 'ポイント「{n}」を保存しました。', 'wp.rename': 'ポイント名',
+  'wp.del': 'このポイントを削除しますか？', 'wp.guide': '向かう', 'wp.gpx': '⤴︎ GPX で書き出し', 'wp.file': 'points',
+  'wp.nearest': '最寄り：{n}（{d}）', 'wp.noFix': '正確な GPS 位置がないため、保存できませんでした。',
+  'gd.dist': '距離', 'gd.bearing': '方位',
+  'gd.refCompass': 'コンパスによる矢印：端末の上端を船首に向けてください。',
+  'gd.refCog': 'GPS 針路（COG）による矢印：正しく表示するため前進を続けてください。',
+  'gd.refNorth': 'コンパスも速度もありません：北（N）基準の矢印です。矢印をタップしてコンパスを有効にしてください。',
+  'gd.arrived': '到着しました（GPS 精度の範囲内）。', 'gd.eta': '到着まで約 {d}',
+  'mob.title': '落水者あり', 'mob.end': 'MOB を終了', 'mob.endConfirm': '落水者対応を終了しますか？ポイントは保存されたままです。',
+  'mob.since': '{d} 前', 'mob.pos': '落水位置',
+  'mob.tips': '<b>救命浮環</b>と自己点火灯を投げ、<b>落水者から決して目を離さない</b>見張りを 1 人決め、上記の位置を伝えて <b>MAYDAY</b>（VHF 16 または DSC ボタン、日本では 118 番）を発信してください。',
+  'mob.noFix': 'MOB：GPS 位置がありません！時刻・針路・速力を記録してください。', 'mob.hold': 'MOB ボタンを 1 秒間押し続けてください。',
+  'mob.aria': '落水者：長押し', 'lb.k.mob': '落水者（MOB）',
 };
