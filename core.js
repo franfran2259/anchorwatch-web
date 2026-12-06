@@ -1,4 +1,4 @@
-// AnchorWatch Web — moteur pur (sans DOM), portage fidèle de Packages/AnchorWatchCore (Swift).
+// Vigie (ex-AnchorWatch Web) — moteur pur (sans DOM), portage fidèle de Packages/AnchorWatchCore (Swift).
 // Testé par tests/core.test.mjs (node --test).
 
 // ───────────────────────────── Géodésie (WGS84) ─────────────────────────────
@@ -437,7 +437,7 @@ export function exportGPX(session, L = {}) {
   const a = session.anchor;
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">',
+    '<gpx version="1.1" creator="Vigie" xmlns="http://www.topografix.com/GPX/1/1">',
     `  <metadata><name>${xml(session.name ?? L.anchorage ?? 'Mouillage')}</name><time>${iso(session.droppedAt)}</time></metadata>`,
     `  <wpt lat="${a.latitude.toFixed(7)}" lon="${a.longitude.toFixed(7)}"><time>${iso(session.droppedAt)}</time><name>${xml(L.anchor ?? 'Ancre')}</name>` +
       `<desc>${xml(L.desc ?? `Rayon ${session.radius} m, chaîne ${session.rodeLength ?? '?'} m`)}</desc></wpt>`,
@@ -465,5 +465,5 @@ export const exportJSON = (session) => JSON.stringify(session, null, 2);
 export function suggestedFileName(session, ext) {
   const d = new Date(session.droppedAt);
   const pad = (n) => String(n).padStart(2, '0');
-  return `AnchorWatch_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
+  return `Vigie_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
 }

@@ -1,6 +1,7 @@
-# ⚓ AnchorWatch Web
+# ⚓ Vigie (ex-AnchorWatch Web)
 
-Version web de l'alarme de mouillage. Elle est **gratuite, permanente, sans compte Apple et
+Alarme de mouillage, navigation, carte, routes et mémo marin. Version web de l'app AnchorWatch,
+renommée Vigie en v1.10 puisqu'elle ne sert plus seulement au mouillage (l'adresse du site ne change pas). Elle est **gratuite, permanente, sans compte Apple et
 fonctionne hors ligne** une fois installée. Elle reprend le moteur de l'app iOS, porté en
 JavaScript (`core.js`) et couvert par les mêmes tests.
 
@@ -51,6 +52,12 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
   le côté où corriger), VMG, heure d'arrivée au point et en fin de route. Passage automatique au point
   suivant dans le rayon d'arrivée ou quand la perpendiculaire est franchie. Rappel sur l'onglet
   Navigation et flèche de guidage.
+- **Import de routes** (onglet Carte, bouton 📥 Importer) : GPX (route, trace ou points), KML/KMZ et
+  RTZ, par exemple exportés de Weather4D, TimeZero, Navionics ou OpenCPN. Une route de plus de
+  30 points (routage) peut être simplifiée en gardant les changements de cap. Les heures de passage
+  d'un routage sont gardées : au départ, l'app propose de les recaler sur l'heure actuelle, puis
+  affiche l'avance ou le retard sur le routage. Sur Android, l'app installée apparaît aussi dans le
+  menu « Partager » des autres apps. Lecture dans `routeimport.js`.
 - **Alarmes de navigation** : écart de route au-delà d'un seuil (après 10 s, sourdine 2 min) et
   approche d'un point ⚠️ danger (sourdine 10 min).
 - **Homme à la mer (MOB)** : bouton rouge, à maintenir 1 s. Il enregistre la position de la chute
@@ -89,7 +96,7 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
 Safari **suspend la page et le GPS dès que l'écran s'éteint ou qu'une autre app passe au premier
 plan**. Pendant le mouillage :
 
-1. laissez AnchorWatch **ouverte au premier plan** ;
+1. laissez Vigie **ouverte au premier plan** ;
 2. gardez **l'écran allumé**. L'app le demande automatiquement (Wake Lock) ; sinon, réglez
    *Réglages › Luminosité et affichage › Verrouillage automatique › Jamais* ;
 3. **branchez l'iPhone** ;
@@ -137,6 +144,7 @@ Fichiers :
 - `i18n.js` et `lang/*.js` : traductions (`lang/fr.js` est la référence ; une clé absente retombe
   sur le français) ;
 - `memo.js` : fiches du mémo et schémas SVG ;
+- `routeimport.js` : lecture des fichiers de route (GPX, KML/KMZ, RTZ) et simplification ;
 - `sw.js` : cache hors ligne.
 
 Les données restent dans le `localStorage` de l'appareil.

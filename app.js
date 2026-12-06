@@ -1,10 +1,12 @@
-// AnchorWatch Web — interface, GPS, alarme sonore, persistance.
+// Vigie (ex-AnchorWatch Web) — interface, GPS, alarme sonore, persistance.
 import * as G from './core.js';
 import { MEMO } from './memo.js';
 import { BOATS } from './boats.js';
+import { readRouteFile, simplifyRoute } from './routeimport.js';
 import { t, tn, i18n, LANGS, loadLang, detectLang, applyI18n } from './i18n.js';
 
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
+const APP = 'Vigie';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -677,7 +679,7 @@ function exportLogbookGPX() {
   const pts = logbook.entries.filter((e) => e.lat != null);
   const desc = (e) => `${t('lb.heading')} ${e.heading == null ? '—' : fmtDeg(e.heading)} · COG ${e.cog == null ? '—' : fmtDeg(e.cog)} · SOG ${lbSog(e)} · ${t('heel')} ${e.heel == null ? '—' : fmtHeel(e.heel)} · ${lbDist(e)}`;
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Vigie" xmlns="http://www.topografix.com/GPX/1/1">
 ${pts.map((e) => `  <wpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time><name>${xml(fmtTime(e.t))}</name><desc>${xml(desc(e))}</desc></wpt>`).join('\n')}
   <trk><name>${xml(t('lb.title') + (boat.name ? ` — ${boat.name}` : ''))}</name><trkseg>
 ${pts.map((e) => `    <trkpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time></trkpt>`).join('\n')}
@@ -747,7 +749,7 @@ function renderWpList() {
 
 function exportWaypointsGPX() {
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Vigie" xmlns="http://www.topografix.com/GPX/1/1">
 ${wpts.map((w) => `  <wpt lat="${w.lat}" lon="${w.lon}"><time>${new Date(w.t).toISOString()}</time><name>${xml(w.name)}</name><desc>${xml(t('wp.cat.' + w.cat))} ±${w.acc} m</desc><type>${w.cat}</type></wpt>`).join('\n')}
 </gpx>`;
   shareFile(`${t('wp.file')}-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
@@ -1001,8 +1003,8 @@ function trackIngest(s) {
 }
 function exportTrackGPX() {
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
-  <trk><name>${xml(boat.name || 'AnchorWatch')}</name><trkseg>
+<gpx version="1.1" creator="Vigie" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>${xml(boat.name || APP)}</name><trkseg>
 ${track.map((p) => `    <trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('\n')}
   </trkseg></trk>
 </gpx>`;
@@ -1027,11 +1029,16 @@ function routeTargetWp() {
   return { id: 'route', cat: 'route', name: `${p.name} (${rnav.i + 1}/${rnav.pts.length})`, lat: p.lat, lon: p.lon, t: rnav.t, acc: null };
 }
 
+const hasPlan = (pts) => pts.some((p) => p.t);
 function startRoute(r, reverse = false) {
   if (!r.pts.length) return;
-  const pts = (reverse ? [...r.pts].reverse() : r.pts).map((p) => ({ ...p }));
+  // À l'envers, les heures d'un routage n'ont plus de sens : on les retire.
+  const pts = (reverse ? [...r.pts].reverse() : r.pts).map((p) => { const q = { ...p }; if (reverse) delete q.t; return q; });
   const f = freshFix(30000);
-  rnav = { id: r.id, name: r.name, pts, i: 0, from: f ? posPt(f) : null, t: Date.now() };
+  rnav = { id: r.id, name: r.name, pts, i: 0, from: f ? posPt(f) : null, t: Date.now(), shift: 0 };
+  // Routage calculé pour une autre heure de départ : proposer de recaler les heures sur maintenant.
+  const t0 = pts.find((p) => p.t)?.t;
+  if (t0 && Math.abs(Date.now() - t0) > 1800000 && confirm(t('imp.shiftQ', { t: fmtDate(t0) }))) rnav.shift = Date.now() - t0;
   saveRnav(); sound.unlock(); navAlarm.reset();
   if (settings.logbookOn) addLogbookEntry('route', null, r.name);
   toast(t('rt.started', { n: r.name }), 2500);
@@ -1148,6 +1155,26 @@ function ackNavAlarm() {
   checkNavAlarms();
 }
 
+/**
+ * Écart avec le routage (ms, > 0 : en retard), si la route a des heures prévues.
+ * Heure prévue à la position actuelle, interpolée sur le tronçon ; à défaut, ETA au point visé.
+ */
+function planDelta(L) {
+  if (!rnav || !L || L.d == null) return null;
+  const sh = rnav.shift ?? 0, p = rnav.pts[rnav.i], prev = rnav.pts[rnav.i - 1];
+  if (!p.t) return null;
+  if (prev?.t && L.along != null && L.legLen > 1) {
+    const u = Math.max(0, Math.min(1, L.along / L.legLen));
+    return Date.now() - (prev.t + sh + (p.t - prev.t) * u);
+  }
+  return L.vmg > 0.2 ? Date.now() + (L.d / L.vmg) * 1000 - (p.t + sh) : null;
+}
+function fmtPlanDelta(ms) {
+  if (ms == null) return null;
+  if (Math.abs(ms) < 60000) return t('imp.onTime');
+  return t(ms > 0 ? 'imp.late' : 'imp.early', { d: fmtDur(Math.abs(ms) / 1000) });
+}
+
 /** Valeur d'un choix de distance : en milles si l'unité est NM, sinon m/km. */
 const fmtChoiceDist = (v) => (!v ? t('rt.off') : settings.uDist === 'nm' ? `${+(v / 1852).toFixed(3)}` : fmtRange(v));
 const fmtXte = (x) => (x == null ? '—' : Math.abs(x) < 5 ? `0 ${lenU()}` : `${fmtRange(Math.abs(x))} ${x > 0 ? '◀' : '▶'}`);
@@ -1165,7 +1192,9 @@ function renderRouteBar() {
   const legEta = L.vmg > 0.2 ? L.d / L.vmg : null, avg = navAverages().sog;
   const total = (L.d ?? 0) + L.rest, totEta = avg > 0.3 && L.d != null ? total / avg : null;
   $('#rt-eta').textContent = legEta == null ? '—' : fmtTime(Date.now() + legEta * 1000);
+  const pd = fmtPlanDelta(planDelta(L));
   $('#rt-sub').textContent = [
+    pd ? `⏱ ${pd}` : null,
     L.vmg != null ? `${t('rt.vmg')} ${fmtSpeed(L.vmg)}` : null,
     legEta != null ? `${t('rt.ttg')} ${fmtDur(legEta)}` : null,
     !L.last ? t('rt.end', { d: fmtRange(total), t: totEta ? fmtTime(Date.now() + totEta * 1000) : '—' }) : null,
@@ -1181,7 +1210,8 @@ function renderNavRoute() {
     <div><span class="muted small">${t('rt.next')}</span> <b>${xml(L.name)}</b> <span class="muted small">(${rnav.i + 1}/${rnav.pts.length})</span></div>
     <div class="rt-grid"><div><span>${t('rt.dtw')}</span><b>${fmtRange(L.d)}</b></div><div><span>${t('rt.btw')}</span><b>${L.b == null ? '—' : fmtDeg(shownBearing(L.b))}</b></div>
     <div><span>${t('rt.xte')}</span><b class="${settings.xteLimit && L.xte != null && Math.abs(L.xte) > settings.xteLimit ? 'bad' : ''}">${fmtXte(L.xte)}</b></div>
-    <div><span>${t('rt.vmg')}</span><b>${L.vmg != null ? fmtSpeed(L.vmg) : '—'}</b></div></div>`;
+    <div><span>${t('rt.vmg')}</span><b>${L.vmg != null ? fmtSpeed(L.vmg) : '—'}</b></div></div>
+    ${hasPlan(rnav.pts) ? `<div class="small">⏱ ${t('imp.plan')} : <b>${fmtPlanDelta(planDelta(L)) ?? '—'}</b></div>` : ''}`;
 }
 
 // ───────────────────────────── Carte de navigation ─────────────────────────────
@@ -1403,6 +1433,8 @@ function bindChart() {
 
   // Routes
   $('#rt-new').addEventListener('click', () => openRouteEditor({ id: null, name: `${t('rt.route')} ${routes.length + 1}`, pts: [] }));
+  $('#rt-import').addEventListener('click', () => $('#rt-file').click());
+  $('#rt-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importRoutes(f); });
   $('#rt-list').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-rt]');
     if (!b) return;
@@ -1468,12 +1500,50 @@ function saveRouteEdit() {
 }
 function exportRouteGPX(r) {
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Vigie" xmlns="http://www.topografix.com/GPX/1/1">
   <rte><name>${xml(r.name)}</name>
-${r.pts.map((p) => `    <rtept lat="${p.lat}" lon="${p.lon}"><name>${xml(p.name)}</name></rtept>`).join('\n')}
+${r.pts.map((p) => `    <rtept lat="${p.lat}" lon="${p.lon}">${p.t ? `<time>${new Date(p.t).toISOString()}</time>` : ''}<name>${xml(p.name)}</name></rtept>`).join('\n')}
   </rte>
 </gpx>`;
   shareFile(`${(r.name || 'route').replace(/[\\/:*?"<>|]+/g, '_')}.gpx`, gpx, 'application/gpx+xml');
+}
+
+/** Import d'un fichier de route (GPX, KML/KMZ, RTZ) : chaque route devient une route de l'app. */
+async function importRoutes(file) {
+  let found;
+  try { found = await readRouteFile(file); } catch { found = []; }
+  if (!found.length) return toast(t('imp.none'), 5000);
+  const base = file.name.replace(/\.[^.]+$/, '');
+  const added = [];
+  for (const [k, r] of found.entries()) {
+    let pts = r.pts;
+    if (pts.length > 30) {
+      const s = simplifyRoute(pts);
+      if (s.length < pts.length && confirm(t('imp.simplifyQ', { n: r.name || base, a: pts.length, b: s.length }))) pts = s;
+    }
+    pts = pts.map((p, i) => ({ ...p, name: p.name?.slice(0, 40) || `${t('rt.pt')}${i + 1}` }));
+    const name = (r.name || (found.length > 1 ? `${base} ${k + 1}` : base)).slice(0, 40);
+    const route = { id: Date.now() + k, name, pts };
+    routes.push(route); added.push(route);
+  }
+  saveRoutes();
+  fitChart(added.flatMap((r) => r.pts.map(ptPos)));
+  renderChartPanel(); requestRender();
+  toast(added.length === 1 ? t('imp.done1', { n: added[0].name, p: added[0].pts.length }) : t('imp.doneN', { n: added.length }), 5000);
+}
+/** Fichier partagé depuis une autre app (Android, app installée) : déposé en cache par le service worker. */
+async function takeSharedFile() {
+  if (!new URLSearchParams(location.search).has('share')) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const c = await caches.open('vigie-share');
+    const r = await c.match('./shared-file');
+    if (!r) return;
+    await c.delete('./shared-file');
+    const file = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'route.gpx'));
+    navStack.length = 0; go('chart', false);
+    await importRoutes(file);
+  } catch { toast(t('imp.none'), 5000); }
 }
 
 function renderRouteEdit() {
@@ -1482,7 +1552,7 @@ function renderRouteEdit() {
   $('#rt-edit-total').textContent = e.pts.length ? `${t('rt.pts', { n: e.pts.length })} · ${fmtRange(routeLength(e.pts))}` : '';
   $('#rt-edit-list').innerHTML = e.pts.length ? e.pts.map((p, k) => {
     const prev = e.pts[k - 1];
-    const leg = prev ? `${fmtRange(legDist(prev, p))} · ${fmtDeg(shownBearing(legBearing(prev, p)))}` : t('rt.first');
+    const leg = (prev ? `${fmtRange(legDist(prev, p))} · ${fmtDeg(shownBearing(legBearing(prev, p)))}` : t('rt.first')) + (p.t ? ` · ⏱ ${fmtDate(p.t)}` : '');
     return `<li><span class="n">${k + 1}</span><span><b>${xml(p.name)}</b><br><span class="muted small">${leg}</span></span><button data-rt-rm="${k}" aria-label="✕">✕</button></li>`;
   }).join('') : `<li class="muted small">${t('rt.empty')}</li>`;
 }
@@ -1495,7 +1565,7 @@ function renderRouteList() {
         <button data-rt="edit" data-id="${r.id}" aria-label="${t('rt.edit')}">✏️</button>
         <button data-rt="del" data-id="${r.id}" aria-label="🗑">🗑</button>
       </span>
-      <span class="small muted">${t('rt.pts', { n: r.pts.length })} · ${fmtRange(routeLength(r.pts))}</span>
+      <span class="small muted">${t('rt.pts', { n: r.pts.length })} · ${fmtRange(routeLength(r.pts))}${hasPlan(r.pts) ? ` · ⏱ ${t('imp.plan')} ${fmtDate(r.pts.find((p) => p.t).t)}` : ''}</span>
     </div>`).join('') : `<p class="muted small" style="margin:0">${t('rt.none')}</p>`;
 }
 function renderChartPanel() {
@@ -2210,13 +2280,13 @@ function exportBackup() {
     const k = localStorage.key(i);
     if (k.startsWith('aw.')) data[k] = JSON.parse(localStorage.getItem(k));
   }
-  const name = `AnchorWatch-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  shareFile(name, JSON.stringify({ app: 'AnchorWatch', format: 1, savedAt: new Date().toISOString(), data }, null, 1), 'application/json');
+  const name = `Vigie-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  shareFile(name, JSON.stringify({ app: APP, format: 1, savedAt: new Date().toISOString(), data }, null, 1), 'application/json');
 }
 async function importBackup(file) {
   try {
     const o = JSON.parse(await file.text());
-    if (o?.app !== 'AnchorWatch' || typeof o.data !== 'object') throw new Error('format');
+    if (!['Vigie', 'AnchorWatch'].includes(o?.app) || typeof o.data !== 'object') throw new Error('format');
     if (!confirm(t('data.importConfirm'))) return;
     for (const [k, v] of Object.entries(o.data)) if (k.startsWith('aw.')) localStorage.setItem(k, JSON.stringify(v));
     toast(t('data.imported'));
@@ -2509,6 +2579,7 @@ async function init() {
   if (rnav) document.addEventListener('pointerdown', () => sound.unlock(), { once: true }); // bips de route après rechargement
   renderMobBtn();
   if (mob.active) openGuide('mob'); // MOB en cours au rechargement : on y retourne directement
+  else if (!watch.active) takeSharedFile();
   renderSettings(); // valeurs des sélecteurs de langue (aussi dans la fenêtre de premier lancement)
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

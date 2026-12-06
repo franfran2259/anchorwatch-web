@@ -1,12 +1,13 @@
 // Service worker : met l'app en cache pour un fonctionnement 100 % hors ligne.
 // Changer CACHE à chaque publication pour que les iPhone récupèrent la nouvelle version.
-const CACHE = 'anchorwatch-web-v1.9.0';
+const CACHE = 'vigie-v1.10.0';
 // Tuiles de carte : cache séparé, conservé d'une version à l'autre.
-const TILES = 'anchorwatch-tiles';
+const TILES = 'anchorwatch-tiles'; // nom gardé : les tuiles déjà téléchargées restent
+const SHARE = 'vigie-share'; // fichier partagé depuis une autre app (Android)
 const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
 const LANGS = ['fr', 'en', 'es', 'pt', 'nl', 'it', 'da', 'fi', 'sv', 'ja', 'zh'];
-const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './memo.js', './boats.js', './i18n.js', './manifest.webmanifest',
+const FILES = ['./', './index.html', './styles.css', './app.js', './core.js', './memo.js', './boats.js', './routeimport.js', './i18n.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
   ...LANGS.map((l) => `./lang/${l}.js`)];
 
@@ -17,7 +18,7 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILES).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILES && k !== SHARE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -44,7 +45,20 @@ async function tileFetch(req) {
 }
 
 // Cache d'abord (hors ligne garanti), mise à jour en arrière-plan quand le réseau est là.
+// Partage vers l'app (Android, app installée) : le fichier est gardé en cache, puis l'app l'importe.
+async function shareTarget(req) {
+  try {
+    const f = (await req.formData()).get('file');
+    if (f && typeof f !== 'string') {
+      const c = await caches.open(SHARE);
+      await c.put('./shared-file', new Response(f, { headers: { 'x-name': encodeURIComponent(f.name || 'route.gpx') } }));
+    }
+  } catch { /* rien à importer */ }
+  return Response.redirect(new URL('./?share=1', self.registration.scope).href, 303);
+}
+
 self.addEventListener('fetch', (e) => {
+  if (e.request.method === 'POST' && new URL(e.request.url).pathname.endsWith('/share-target')) { e.respondWith(shareTarget(e.request)); return; }
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(tileFetch(e.request)); return; }

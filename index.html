@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>AnchorWatch</title>
+  <title>Vigie</title>
   <meta name="description" content="GPS anchor alarm, offline.">
   <meta name="theme-color" content="#0b1726">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="AnchorWatch">
+  <meta name="apple-mobile-web-app-title" content="Vigie">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -25,7 +25,7 @@
   <!-- ═════ Accueil ═════ -->
   <main id="screen-home" class="screen">
     <header class="topbar">
-      <h1>⚓ AnchorWatch</h1>
+      <h1>⚓ Vigie</h1>
       <div class="topbar-actions">
         <button class="icon-btn" data-go="log" data-i18n-aria="a.log">📒</button>
         <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
@@ -267,8 +267,11 @@
       </div>
     </section>
     <section class="card" id="rt-card">
-      <div class="row between"><b>🧭 <span data-i18n="rt.title"></span></b><button class="small-btn" id="rt-new" data-i18n="rt.new"></button></div>
+      <div class="row between"><b>🧭 <span data-i18n="rt.title"></span></b>
+        <span class="row gap"><button class="small-btn" id="rt-import">📥 <span data-i18n="imp.btn"></span></button><button class="small-btn" id="rt-new" data-i18n="rt.new"></button></span></div>
       <div id="rt-list"></div>
+      <p class="muted small" style="margin:0" data-i18n="imp.hint"></p>
+      <input type="file" id="rt-file" class="hidden">
     </section>
     <section class="card" id="rt-alarms">
       <b>🔔 <span data-i18n="rt.alarms"></span></b>
