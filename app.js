@@ -4,7 +4,7 @@ import { MEMO } from './memo.js';
 import { BOATS } from './boats.js';
 import { t, tn, i18n, LANGS, loadLang, detectLang, applyI18n } from './i18n.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -33,6 +33,8 @@ const DEFAULT_SETTINGS = {
   alarmTone: 'siren', vibrate: true,
   // 1.6 : style voilier ou bateau à moteur
   boatType: 'sail',
+  // 1.8 : carte de navigation et routes (distances en mètres ; 0 = désactivé)
+  xteLimit: 185.2, arriveRadius: 92.6, dangerRadius: 185.2, chartMpp: 8,
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
@@ -189,7 +191,7 @@ async function requestWakeLock() {
 function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = null; }
 function showWakeWarning(on) { $('#wake-warning').classList.toggle('hidden', !on); }
 /** Écran allumé : surveillance, carnet, onglet Navigation, ou réglage « toujours ». */
-const wantWake = () => watch.active || mob.active || settings.logbookOn || settings.keepAwake || ['nav', 'guide'].includes(screen);
+const wantWake = () => watch.active || mob.active || rnav || settings.logbookOn || settings.keepAwake || ['nav', 'guide', 'chart'].includes(screen);
 function updateWakeLock() { if (wantWake()) { if (!wakeLock) requestWakeLock(); } else releaseWakeLock(); }
 
 // ───────────────────────────── GPS ─────────────────────────────
@@ -222,6 +224,8 @@ function onPosition(pos) {
   gps.recent = gps.recent.filter((p) => p.timestamp >= cut).slice(-30);
   renderGPS();
   navIngest(s);
+  trackIngest(s);
+  routeTick();
   if (watch.active) watchIngest(s);
   else if (screen === 'drop') renderDrop();
   if (screen === 'guide') renderGuide();
@@ -384,6 +388,7 @@ function requestRender() {
     else if (screen === 'watch' && watch.active) drawWatchRadar();
     else if (screen === 'nav') renderNav();
     else if (screen === 'guide') renderGuide();
+    else if (screen === 'chart') drawChart();
   }), 120);
 }
 
@@ -537,6 +542,7 @@ function renderNav() {
     $('#nv-heel-stbd').textContent = heelFresh() || nav.maxStbd ? `${Math.round(nav.maxStbd)}°` : '—';
   }
   renderWpCard();
+  renderNavRoute();
   renderLogbookCard();
 }
 
@@ -566,7 +572,8 @@ function openMemo(i, renderOnly = false) {
 
 const logbook = { entries: store.get('aw.logbook', []), nextDue: store.get('aw.lbNext', null) };
 const lbNote = (e) => (e.kind === 'late' ? `${t('lb.k.late')}, ${t('lb.due', { t: fmtTime(e.due) })}`
-  : ['start', 'manual', 'mob'].includes(e.kind) ? t('lb.k.' + e.kind) : '');
+  : ['start', 'manual', 'mob'].includes(e.kind) ? t('lb.k.' + e.kind)
+  : ['wpt', 'route'].includes(e.kind) ? t('lb.k.' + e.kind, { n: e.note ?? '' }) : '');
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
 
 function nextSlot(after) {
@@ -576,7 +583,7 @@ function nextSlot(after) {
 }
 function setNextDue(t) { logbook.nextDue = t; store.set('aw.lbNext', t); }
 
-function addLogbookEntry(kind, due) {
+function addLogbookEntry(kind, due, note) {
   const L = gps.last, fresh = L && Date.now() - L.timestamp < 30000;
   const e = {
     t: Date.now(), kind,
@@ -589,6 +596,7 @@ function addLogbookEntry(kind, due) {
     heel: heelFresh() ? Math.round(nav.heel - settings.heelOffset) : null,
   };
   if (due) e.due = due;
+  if (note) e.note = note;
   logbook.entries.push(e);
   if (logbook.entries.length > 5000) logbook.entries.shift();
   store.set('aw.logbook', logbook.entries);
@@ -838,7 +846,7 @@ const guide = { kind: null, id: null };
 function openGuide(kind, id = null) { guide.kind = kind; guide.id = id; go('guide'); }
 function guideTarget() {
   if (guide.kind === 'mob') return mob.active && mob.lat != null ? { latitude: mob.lat, longitude: mob.lon } : null;
-  const w = wpts.find((x) => x.id === guide.id);
+  const w = guide.kind === 'route' ? routeTargetWp() : wpts.find((x) => x.id === guide.id);
   return w ? wpPos(w) : null;
 }
 function guideRef() {
@@ -892,7 +900,8 @@ function drawGuideArrow(canvas, rel, north, color, arrived) {
 
 function renderGuide() {
   if (screen !== 'guide') return;
-  const isMob = guide.kind === 'mob', w = isMob ? null : wpts.find((x) => x.id === guide.id);
+  const isMob = guide.kind === 'mob';
+  const w = isMob ? null : guide.kind === 'route' ? routeTargetWp() : wpts.find((x) => x.id === guide.id);
   if (!isMob && !w) { back(); return; }
   $('#guide-title').textContent = isMob ? 'MOB' : `${WP_ICON[w.cat] ?? '📍'} ${w.name}`;
   for (const id of ['#mob-banner', '#mob-tips', '#mob-end']) $(id).classList.toggle('hidden', !isMob);
@@ -973,6 +982,533 @@ function bindMobButton() {
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+// ───────────────────────────── Trace, routes et alarmes de navigation ─────────────────────────────
+
+WP_ICON.route = '🧭';
+const RAD = Math.PI / 180, EARTH_R = 6371008.8;
+
+// Trace du bateau : un point tous les 15 m environ (en route seulement), 5000 points au plus.
+const track = store.get('aw.track', []); // [lat, lon, t]
+let trackSavedAt = 0;
+const saveTrack = () => { trackSavedAt = Date.now(); store.set('aw.track', track); };
+function trackIngest(s) {
+  if (s.accuracy > settings.maxAccuracy || nav.sog == null || nav.sog < 0.5) return;
+  const last = track[track.length - 1];
+  if (last && G.haversineDistance({ latitude: last[0], longitude: last[1] }, s) < Math.max(15, s.accuracy)) return;
+  track.push([+s.latitude.toFixed(6), +s.longitude.toFixed(6), s.timestamp]);
+  if (track.length > 5000) track.splice(0, track.length - 5000);
+  if (Date.now() - trackSavedAt > 30000) saveTrack();
+}
+function exportTrackGPX() {
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>${xml(boat.name || 'AnchorWatch')}</name><trkseg>
+${track.map((p) => `    <trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('\n')}
+  </trkseg></trk>
+</gpx>`;
+  shareFile(`${t('rt.track')}-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
+}
+
+// Routes : suites de points. La route active (rnav) garde sa propre copie des points.
+const routes = store.get('aw.routes', []); // { id, name, pts: [{ lat, lon, name }] }
+const saveRoutes = () => store.set('aw.routes', routes);
+let rnav = store.get('aw.rnav', null); // { id, name, pts, i: point visé, from: début du tronçon, t }
+const saveRnav = () => (rnav ? store.set('aw.rnav', rnav) : store.del('aw.rnav'));
+const ptPos = (p) => ({ latitude: p.lat, longitude: p.lon });
+const legDist = (a, b) => G.distance(ptPos(a), ptPos(b));
+const legBearing = (a, b) => G.normalizeDegrees(G.initialBearing(ptPos(a), ptPos(b)));
+const routeLength = (pts) => pts.reduce((s, p, i) => (i ? s + legDist(pts[i - 1], p) : 0), 0);
+const posPt = (p) => ({ lat: +p.latitude.toFixed(6), lon: +p.longitude.toFixed(6) });
+
+/** Point visé par la route active, sous la forme d'un point GPS (pour l'écran de guidage). */
+function routeTargetWp() {
+  if (!rnav) return null;
+  const p = rnav.pts[rnav.i];
+  return { id: 'route', cat: 'route', name: `${p.name} (${rnav.i + 1}/${rnav.pts.length})`, lat: p.lat, lon: p.lon, t: rnav.t, acc: null };
+}
+
+function startRoute(r, reverse = false) {
+  if (!r.pts.length) return;
+  const pts = (reverse ? [...r.pts].reverse() : r.pts).map((p) => ({ ...p }));
+  const f = freshFix(30000);
+  rnav = { id: r.id, name: r.name, pts, i: 0, from: f ? posPt(f) : null, t: Date.now() };
+  saveRnav(); sound.unlock(); navAlarm.reset();
+  if (settings.logbookOn) addLogbookEntry('route', null, r.name);
+  toast(t('rt.started', { n: r.name }), 2500);
+  updateWakeLock(); routeTick(); renderChartPanel(); requestRender();
+}
+function stopRoute(ask = true) {
+  if (ask && !confirm(t('rt.stopConfirm'))) return;
+  rnav = null; saveRnav(); navAlarm.reset();
+  updateWakeLock(); renderChartPanel(); renderNavRoute(); requestRender();
+  if (screen === 'guide' && guide.kind === 'route') back();
+}
+/** Choix manuel du point visé (précédent / suivant). */
+function setLeg(i) {
+  if (!rnav) return;
+  i = Math.max(0, Math.min(rnav.pts.length - 1, i));
+  const f = freshFix(30000);
+  rnav.from = i ? { lat: rnav.pts[i - 1].lat, lon: rnav.pts[i - 1].lon } : f ? posPt(f) : null;
+  rnav.i = i; saveRnav(); navAlarm.xteSince = null;
+  routeTick(); requestRender();
+}
+
+/** Tronçon en cours : distance et relèvement du point, écart de route, VMG. */
+function legInfo() {
+  if (!rnav) return null;
+  const p = rnav.pts[rnav.i], to = ptPos(p);
+  const from = rnav.from ? ptPos(rnav.from) : rnav.i ? ptPos(rnav.pts[rnav.i - 1]) : null;
+  let rest = 0;
+  for (let k = rnav.i + 1; k < rnav.pts.length; k++) rest += legDist(rnav.pts[k - 1], rnav.pts[k]);
+  const L = { name: p.name, to, from, rest, last: rnav.i === rnav.pts.length - 1 };
+  const f = freshFix();
+  if (!f) return L;
+  L.d = G.distance(f, to); L.b = G.normalizeDegrees(G.initialBearing(f, to)); L.acc = f.accuracy;
+  if (from) {
+    L.legLen = G.distance(from, to);
+    if (L.legLen > 1) { // écart de route sur l'orthodromie (> 0 : bateau à tribord de la route)
+      const d13 = G.distance(from, f) / EARTH_R;
+      const dt = (G.initialBearing(from, f) - G.initialBearing(from, to)) * RAD;
+      const x = Math.asin(Math.sin(d13) * Math.sin(dt));
+      L.xte = x * EARTH_R;
+      L.along = Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(x)))) * EARTH_R * Math.sign(Math.cos(dt));
+    }
+  }
+  if (nav.cog != null && nav.sog != null) L.vmg = nav.sog * Math.cos((nav.cog - L.b) * RAD);
+  return L;
+}
+
+/** À chaque position : passage des points, alarmes, affichage. */
+function routeTick() {
+  if (rnav) {
+    const L = legInfo();
+    if (L.d != null) {
+      // Arrivé dans le rayon, ou ligne d'arrivée (perpendiculaire au tronçon) franchie.
+      const passed = L.legLen > settings.arriveRadius * 2 && L.along != null && L.along >= L.legLen;
+      if (L.d <= Math.max(settings.arriveRadius, L.acc) || passed) reachWaypoint();
+    }
+  }
+  checkNavAlarms();
+  if (screen === 'chart') renderRouteBar();
+  if (screen === 'nav') renderNavRoute();
+}
+function reachWaypoint() {
+  const p = rnav.pts[rnav.i];
+  navigator.vibrate?.([200, 100, 200]); sound.beep();
+  if (settings.logbookOn) addLogbookEntry('wpt', null, p.name);
+  if (rnav.i >= rnav.pts.length - 1) { toast(t('rt.done', { n: rnav.name }), 8000); stopRoute(false); return; }
+  rnav.from = { lat: p.lat, lon: p.lon }; rnav.i++; saveRnav();
+  navAlarm.xteSince = null;
+  toast(t('rt.reached', { n: p.name, next: rnav.pts[rnav.i].name }), 6000);
+}
+
+// Alarmes de navigation : écart de route (route active) et approche d'un point ⚠️.
+const navAlarm = {
+  kind: null, xteSince: null, snooze: {}, timer: null,
+  reset() { this.kind = null; this.xteSince = null; this.snooze = {}; stopNavAlarmSound(); renderNavAlarm(); },
+};
+function checkNavAlarms() {
+  const now = Date.now(), f = freshFix();
+  let kind = null, text = '';
+  if (rnav && settings.xteLimit && f) {
+    const L = legInfo();
+    if (L.xte != null && Math.abs(L.xte) > settings.xteLimit) {
+      navAlarm.xteSince ??= now;
+      // 10 s de dépassement avant l'alarme : évite les fausses alertes d'un écart passager.
+      if (now - navAlarm.xteSince > 10000 && !(navAlarm.snooze.xte > now)) {
+        kind = 'xte'; text = t('na.xte', { d: fmtRange(Math.abs(L.xte)), side: t(L.xte > 0 ? 'rt.steerPort' : 'rt.steerStbd') });
+      }
+    } else if (L.xte == null || Math.abs(L.xte) < settings.xteLimit * 0.8) navAlarm.xteSince = null;
+  } else navAlarm.xteSince = null;
+  if (!kind && settings.dangerRadius && f) {
+    for (const w of wpts) {
+      if (w.cat !== 'danger') continue;
+      const d = G.haversineDistance(f, wpPos(w));
+      if (d < settings.dangerRadius && !(navAlarm.snooze['w' + w.id] > now)) { kind = 'w' + w.id; text = t('na.danger', { n: w.name, d: fmtRange(d) }); break; }
+    }
+  }
+  navAlarm.kind = kind; navAlarm.text = text;
+  if (kind) startNavAlarmSound(); else stopNavAlarmSound();
+  renderNavAlarm();
+}
+function startNavAlarmSound() {
+  if (navAlarm.timer) return;
+  const ring = () => { sound.beep(); if (settings.vibrate) navigator.vibrate?.([300, 150, 300]); };
+  ring(); navAlarm.timer = setInterval(ring, 4000);
+}
+function stopNavAlarmSound() { clearInterval(navAlarm.timer); navAlarm.timer = null; }
+function renderNavAlarm() {
+  $('#nav-alarm').classList.toggle('hidden', !navAlarm.kind);
+  if (navAlarm.kind) $('#nav-alarm-text').textContent = navAlarm.text;
+}
+function ackNavAlarm() {
+  if (!navAlarm.kind) return;
+  // Sourdine : 2 min pour l'écart de route, 10 min pour un danger déjà signalé.
+  navAlarm.snooze[navAlarm.kind] = Date.now() + (navAlarm.kind === 'xte' ? 120000 : 600000);
+  checkNavAlarms();
+}
+
+/** Valeur d'un choix de distance : en milles si l'unité est NM, sinon m/km. */
+const fmtChoiceDist = (v) => (!v ? t('rt.off') : settings.uDist === 'nm' ? `${+(v / 1852).toFixed(3)}` : fmtRange(v));
+const fmtXte = (x) => (x == null ? '—' : Math.abs(x) < 5 ? `0 ${lenU()}` : `${fmtRange(Math.abs(x))} ${x > 0 ? '◀' : '▶'}`);
+
+function renderRouteBar() {
+  $('#rt-bar').classList.toggle('hidden', !rnav);
+  if (!rnav) return;
+  const L = legInfo();
+  $('#rt-next').textContent = `${rnav.i + 1}/${rnav.pts.length} · ${L.name}`;
+  $('#rt-dtw').textContent = fmtRange(L.d);
+  $('#rt-btw').textContent = L.b == null ? '—' : fmtDeg(shownBearing(L.b));
+  const xe = $('#rt-xte');
+  xe.textContent = fmtXte(L.xte);
+  xe.classList.toggle('bad', !!(settings.xteLimit && L.xte != null && Math.abs(L.xte) > settings.xteLimit));
+  const legEta = L.vmg > 0.2 ? L.d / L.vmg : null, avg = navAverages().sog;
+  const total = (L.d ?? 0) + L.rest, totEta = avg > 0.3 && L.d != null ? total / avg : null;
+  $('#rt-eta').textContent = legEta == null ? '—' : fmtTime(Date.now() + legEta * 1000);
+  $('#rt-sub').textContent = [
+    L.vmg != null ? `${t('rt.vmg')} ${fmtSpeed(L.vmg)}` : null,
+    legEta != null ? `${t('rt.ttg')} ${fmtDur(legEta)}` : null,
+    !L.last ? t('rt.end', { d: fmtRange(total), t: totEta ? fmtTime(Date.now() + totEta * 1000) : '—' }) : null,
+  ].filter(Boolean).join(' · ');
+}
+/** Rappel de la route active sur l'onglet Navigation. */
+function renderNavRoute() {
+  const el = $('#nv-route');
+  el.classList.toggle('hidden', !rnav);
+  if (!rnav) return;
+  const L = legInfo();
+  el.innerHTML = `<div class="row between"><b>🧭 ${xml(rnav.name)}</b><button class="small-btn" data-open-chart>🗺️ ${t('tab.chart')}</button></div>
+    <div><span class="muted small">${t('rt.next')}</span> <b>${xml(L.name)}</b> <span class="muted small">(${rnav.i + 1}/${rnav.pts.length})</span></div>
+    <div class="rt-grid"><div><span>${t('rt.dtw')}</span><b>${fmtRange(L.d)}</b></div><div><span>${t('rt.btw')}</span><b>${L.b == null ? '—' : fmtDeg(shownBearing(L.b))}</b></div>
+    <div><span>${t('rt.xte')}</span><b class="${settings.xteLimit && L.xte != null && Math.abs(L.xte) > settings.xteLimit ? 'bad' : ''}">${fmtXte(L.xte)}</b></div>
+    <div><span>${t('rt.vmg')}</span><b>${L.vmg != null ? fmtSpeed(L.vmg) : '—'}</b></div></div>`;
+}
+
+// ───────────────────────────── Carte de navigation ─────────────────────────────
+// Projection Web Mercator (celle des tuiles), nord en haut. Échelle : mètres par pixel CSS.
+
+const chart = { canvas: $('#chart'), follow: true, center: null, mpp: settings.chartMpp, edit: null, ptrs: new Map(), gesture: null };
+const MERC_R = 6378137;
+const merc = (p) => ({ x: MERC_R * p.longitude * RAD, y: MERC_R * Math.log(Math.tan(Math.PI / 4 + (p.latitude * RAD) / 2)) });
+const unmerc = (m) => ({ latitude: (2 * Math.atan(Math.exp(m.y / MERC_R)) - Math.PI / 2) / RAD, longitude: m.x / MERC_R / RAD });
+
+function resizeChart() {
+  const c = chart.canvas;
+  if (!c.clientWidth) return;
+  c.width = Math.round(c.clientWidth * devicePixelRatio); c.height = Math.round(c.clientHeight * devicePixelRatio);
+}
+function setChartMpp(v) { chart.mpp = Math.min(4000, Math.max(0.3, v)); requestRender(); }
+function saveChartZoom() { settings.chartMpp = chart.mpp; saveSettings(); }
+function updateChartCenter() {
+  const f = freshFix(120000);
+  if (chart.follow && f) { chart.center = { latitude: f.latitude, longitude: f.longitude }; return; }
+  if (chart.center) return;
+  const last = track[track.length - 1] ?? (wpts.length ? [wpts[wpts.length - 1].lat, wpts[wpts.length - 1].lon] : null);
+  if (last) chart.center = { latitude: last[0], longitude: last[1] };
+  else { chart.center = { latitude: 46.5, longitude: -2.5 }; chart.mpp = Math.max(chart.mpp, 800); } // golfe de Gascogne
+}
+function chartProj() {
+  const c = chart.canvas, W = c.width, H = c.height, dpr = devicePixelRatio, center = chart.center;
+  const mc = merc(center), scale = dpr / chart.mpp, k = scale * Math.cos(center.latitude * RAD);
+  return { W, H, dpr, scale, center,
+    xy: (p) => { const m = merc(p); return [W / 2 + (m.x - mc.x) * k, H / 2 - (m.y - mc.y) * k]; },
+    ll: (X, Y) => unmerc({ x: mc.x + (X - W / 2) / k, y: mc.y - (Y - H / 2) / k }) };
+}
+/** Cadre la carte sur une liste de points. */
+function fitChart(points) {
+  if (!points.length) return;
+  const ms = points.map(merc), xs = ms.map((m) => m.x), ys = ms.map((m) => m.y);
+  const c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  chart.center = unmerc(c); chart.follow = false;
+  const cosl = Math.cos(chart.center.latitude * RAD), w = chart.canvas.clientWidth || 340, h = chart.canvas.clientHeight || 400;
+  const span = Math.max((Math.max(...xs) - Math.min(...xs)) / (w * 0.8), (Math.max(...ys) - Math.min(...ys)) / (h * 0.8));
+  setChartMpp(Math.max(2, span * cosl));
+  renderFollowBtn();
+}
+function renderFollowBtn() { $('#ch-follow').classList.toggle('on', chart.follow); }
+
+function drawChart() {
+  if (screen !== 'chart') return;
+  const c = chart.canvas;
+  if (c.width !== Math.round(c.clientWidth * devicePixelRatio) || c.height !== Math.round(c.clientHeight * devicePixelRatio)) resizeChart();
+  if (!c.width) return;
+  updateChartCenter();
+  const P = chartProj(), { W, H, dpr } = P, ctx = c.getContext('2d');
+  const css = getComputedStyle(document.body), col = (v) => css.getPropertyValue(v).trim();
+  const night = document.body.classList.contains('night');
+  ctx.clearRect(0, 0, W, H);
+  const attribution = drawMap(ctx, P.center, P.scale, W, night, H, 0.1);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const line = (pts, color, width, dash) => {
+    if (pts.length < 2) return;
+    ctx.strokeStyle = color; ctx.lineWidth = width * dpr; ctx.setLineDash(dash ? dash.map((d) => d * dpr) : []);
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.setLineDash([]);
+  };
+  const label = (text, x, y, align = 'left', color = '#fff') => {
+    ctx.font = `600 ${12 * dpr}px -apple-system, sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.5 * dpr; ctx.strokeStyle = night ? '#000' : 'rgba(7,18,32,.85)'; ctx.strokeText(text, x, y);
+    ctx.fillStyle = night ? col('--text') : color; ctx.fillText(text, x, y);
+  };
+  const dot = (x, y, n, color, big) => {
+    const r = (big ? 11 : 9) * dpr;
+    ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.font = `800 ${(big ? 12 : 11) * dpr}px -apple-system, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), x, y + 0.5 * dpr);
+  };
+
+  // Trace
+  if (track.length) {
+    const pts = track.map((p) => P.xy({ latitude: p[0], longitude: p[1] }));
+    const f = freshFix(); if (f) pts.push(P.xy(f));
+    line(pts, night ? 'rgba(255,90,60,.75)' : 'rgba(0,170,255,.9)', 2.5);
+  }
+  // Zones de danger
+  if (settings.dangerRadius) for (const w of wpts) {
+    if (w.cat !== 'danger') continue;
+    const [x, y] = P.xy(wpPos(w));
+    ctx.fillStyle = 'rgba(224,34,27,.16)'; ctx.strokeStyle = 'rgba(224,34,27,.8)'; ctx.lineWidth = 1.5 * dpr; ctx.setLineDash([5 * dpr, 4 * dpr]);
+    ctx.beginPath(); ctx.arc(x, y, Math.max(settings.dangerRadius * P.scale, 4 * dpr), 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // Route active
+  if (rnav) {
+    const pts = rnav.pts.map((p) => P.xy(ptPos(p)));
+    const from = rnav.from ? P.xy(ptPos(rnav.from)) : rnav.i ? pts[rnav.i - 1] : null;
+    line(pts.slice(0, rnav.i), 'rgba(150,160,175,.8)', 2, [6, 6]); // tronçons faits
+    line(pts.slice(rnav.i), col('--primary'), 3, [10, 7]); // à venir
+    if (from) {
+      const corridor = (2 * settings.xteLimit * P.scale) / dpr;
+      if (settings.xteLimit && corridor > 8) { ctx.globalAlpha = 0.18; line([from, pts[rnav.i]], col('--accent'), corridor); ctx.globalAlpha = 1; }
+      line([from, pts[rnav.i]], col('--accent'), 4);
+    }
+    rnav.pts.forEach((p, k) => {
+      const [x, y] = pts[k];
+      dot(x, y, k + 1, k === rnav.i ? col('--accent') : k < rnav.i ? '#9aa5b4' : '#fff', k === rnav.i);
+      label(p.name, x + 14 * dpr, y - 12 * dpr);
+    });
+  }
+  // Route en cours de tracé
+  if (chart.edit) {
+    const pts = chart.edit.pts.map((p) => P.xy(ptPos(p)));
+    line(pts, col('--accent'), 3, [10, 6]);
+    pts.forEach(([x, y], k) => dot(x, y, k + 1, col('--accent'), false));
+  }
+  // Points GPS (nom affiché s'il n'y en a pas trop à l'écran)
+  const vis = wpts.map((w) => ({ w, xy: P.xy(wpPos(w)) })).filter(({ xy: [x, y] }) => x > -30 && y > -30 && x < W + 30 && y < H + 30);
+  for (const { w, xy: [x, y] } of vis) {
+    ctx.font = `${20 * dpr}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(WP_ICON[w.cat] ?? '📍', x, y);
+  }
+  if (vis.length <= 25) for (const { w, xy: [x, y] } of vis) label(w.name, x + 14 * dpr, y);
+  // Bateau : précision, vecteur route fond (position dans 6 min), coque orientée
+  const f = freshFix(60000);
+  if (f) {
+    const [bx, by] = P.xy(f);
+    ctx.fillStyle = night ? 'rgba(255,60,40,.15)' : 'rgba(47,128,237,.2)';
+    ctx.beginPath(); ctx.arc(bx, by, Math.max(4 * dpr, f.accuracy * P.scale), 0, 2 * Math.PI); ctx.fill();
+    if (nav.cog != null && nav.sog > 0.3) {
+      const L = Math.max(30 * dpr, nav.sog * 360 * P.scale), h = nav.cog * RAD;
+      line([[bx, by], [bx + L * Math.sin(h), by - L * Math.cos(h)]], night ? col('--text') : '#fff', 2, [6, 4]);
+    }
+    drawBoatIcon(ctx, bx, by, compass.fresh ? trueHeading() : nav.cog, col, night);
+  }
+  // Échelle, nord, vitesse, attribution
+  const tag = (text, x, y, align) => {
+    ctx.font = `600 ${11 * dpr}px -apple-system, sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+    const w = ctx.measureText(text).width, p = 4 * dpr, x0 = align === 'right' ? x - w - p : x - p;
+    ctx.fillStyle = night ? 'rgba(0,0,0,.75)' : 'rgba(7,18,32,.75)'; ctx.fillRect(x0, y - 13 * dpr, w + 2 * p, 17 * dpr);
+    ctx.fillStyle = night ? col('--text') : '#fff'; ctx.fillText(text, x, y);
+  };
+  const want = 90 * chart.mpp; // ~90 px
+  let barM, barTxt;
+  if (want < 800) { const u = niceStep(want * lenK() * 3); barM = u / lenK(); barTxt = `${+u.toPrecision(3)} ${lenU()}`; }
+  else { const u = niceStep(distV(want) * 3); barM = u * (settings.uDist === 'km' ? 1000 : 1852); barTxt = `${+u.toPrecision(3)} ${distU()}`; }
+  const bl = barM * P.scale, by0 = H - 10 * dpr, bx0 = 10 * dpr;
+  ctx.strokeStyle = night ? col('--text') : '#fff'; ctx.lineWidth = 2.5 * dpr; ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.moveTo(bx0, by0 - 6 * dpr); ctx.lineTo(bx0, by0); ctx.lineTo(bx0 + bl, by0); ctx.lineTo(bx0 + bl, by0 - 6 * dpr); ctx.stroke();
+  tag(barTxt, bx0 + 4 * dpr, by0 - 9 * dpr, 'left');
+  tag(`${t('card8').split(',')[0]} ▲`, W - 8 * dpr, 20 * dpr, 'right');
+  const fresh = freshFix();
+  if (fresh) tag(`${fmtSpeed(nav.sog)} · ${fmtDeg(nav.cog != null ? shownBearing(nav.cog) : null)}`, W - 8 * dpr, 40 * dpr, 'right');
+  if (attribution) tag(attribution, W - 8 * dpr, H - 8 * dpr, 'right');
+}
+
+function chartTap(e) {
+  const r = chart.canvas.getBoundingClientRect(), P = chartProj();
+  const X = (e.clientX - r.left) * P.dpr, Y = (e.clientY - r.top) * P.dpr;
+  let hit = null, best = 26 * P.dpr; // point GPS le plus proche du doigt
+  for (const w of wpts) { const [x, y] = P.xy(wpPos(w)); const d = Math.hypot(x - X, y - Y); if (d < best) { best = d; hit = w; } }
+  if (chart.edit) {
+    const p = hit ? { lat: hit.lat, lon: hit.lon, name: hit.name } : { ...posPt(P.ll(X, Y)), name: `${t('rt.pt')}${chart.edit.pts.length + 1}` };
+    chart.edit.pts.push(p); navigator.vibrate?.(25);
+    renderRouteEdit(); requestRender();
+    return;
+  }
+  if (hit) {
+    const rr = rangeTo(wpPos(hit));
+    toast(`${WP_ICON[hit.cat] ?? '📍'} ${hit.name}${rr ? ` · ${fmtRange(rr.d)} · ${fmtDeg(shownBearing(rr.b))}` : ''}`, 3000);
+  }
+}
+
+function bindChart() {
+  const c = chart.canvas;
+  c.addEventListener('pointerdown', (e) => {
+    c.setPointerCapture(e.pointerId);
+    chart.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!chart.center) return;
+    if (chart.ptrs.size === 1) {
+      chart.gesture = { kind: 'pan', x: e.clientX, y: e.clientY, mc: merc(chart.center), mpc: chart.mpp / Math.cos(chart.center.latitude * RAD), moved: false };
+    } else if (chart.ptrs.size === 2) {
+      const [a, b] = [...chart.ptrs.values()];
+      chart.gesture = { kind: 'pinch', d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), mpp: chart.mpp };
+    }
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (!chart.ptrs.has(e.pointerId)) return;
+    chart.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = chart.gesture;
+    if (!g) return;
+    if (g.kind === 'pinch' && chart.ptrs.size === 2) {
+      const [a, b] = [...chart.ptrs.values()];
+      setChartMpp((g.mpp * g.d) / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)));
+    } else if (g.kind === 'pan') {
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) < 8) return;
+      if (!g.moved) { g.moved = true; chart.follow = false; renderFollowBtn(); }
+      chart.center = unmerc({ x: g.mc.x - dx * g.mpc, y: g.mc.y + dy * g.mpc });
+      requestRender();
+    }
+  });
+  const end = (e) => {
+    const g = chart.gesture;
+    chart.ptrs.delete(e.pointerId);
+    if (g?.kind === 'pan' && !g.moved && e.type === 'pointerup') chartTap(e);
+    if (g?.kind === 'pinch') saveChartZoom();
+    chart.gesture = null; // après un pincement, il faut reposer le doigt pour déplacer la carte
+  };
+  for (const ev of ['pointerup', 'pointercancel']) c.addEventListener(ev, end);
+  c.addEventListener('wheel', (e) => { e.preventDefault(); setChartMpp(chart.mpp * (e.deltaY > 0 ? 1.25 : 0.8)); saveChartZoom(); }, { passive: false });
+  $('#ch-zin').addEventListener('click', () => { setChartMpp(chart.mpp / 2); saveChartZoom(); });
+  $('#ch-zout').addEventListener('click', () => { setChartMpp(chart.mpp * 2); saveChartZoom(); });
+  $('#ch-layer').addEventListener('click', () => {
+    settings.mapLayer = MAP_CYCLE[(MAP_CYCLE.indexOf(settings.mapLayer) + 1) % MAP_CYCLE.length]; saveSettings();
+    toast(settings.mapLayer === 'none' ? t('map.hidden') : t('map.now', { n: t(settings.mapLayer === 'sat' ? 'map.satellite' : 'map.plan') }), 1500);
+    requestRender();
+  });
+  $('#ch-follow').addEventListener('click', () => {
+    chart.follow = true; renderFollowBtn();
+    if (!freshFix(120000)) toast(t('noFix2'));
+    requestRender();
+  });
+
+  // Routes
+  $('#rt-new').addEventListener('click', () => openRouteEditor({ id: null, name: `${t('rt.route')} ${routes.length + 1}`, pts: [] }));
+  $('#rt-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-rt]');
+    if (!b) return;
+    const r = routes.find((x) => x.id === +b.dataset.id);
+    if (!r) return;
+    const act = b.dataset.rt;
+    if (act === 'go' || act === 'rev') {
+      if (rnav && !confirm(t('rt.replaceConfirm'))) return;
+      startRoute(r, act === 'rev');
+    }
+    if (act === 'edit') openRouteEditor({ id: r.id, name: r.name, pts: r.pts.map((p) => ({ ...p })) });
+    if (act === 'del' && confirm(t('rt.delConfirm'))) { routes.splice(routes.indexOf(r), 1); saveRoutes(); renderRouteList(); }
+  });
+  $('#rt-edit-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rt-rm]');
+    if (!b || !chart.edit) return;
+    chart.edit.pts.splice(+b.dataset.rtRm, 1); renderRouteEdit(); requestRender();
+  });
+  $('#rt-name').addEventListener('input', (e) => { if (chart.edit) chart.edit.name = e.target.value; });
+  $('#rt-undo').addEventListener('click', () => { chart.edit?.pts.pop(); renderRouteEdit(); requestRender(); });
+  $('#rt-here').addEventListener('click', () => {
+    const p = bestRecentPosition() || freshFix(30000);
+    if (!p) return toast(t('noFix2'));
+    chart.edit.pts.push({ ...posPt(p), name: `${t('rt.pt')}${chart.edit.pts.length + 1}` }); renderRouteEdit(); requestRender();
+  });
+  $('#rt-gpx').addEventListener('click', () => (chart.edit.pts.length ? exportRouteGPX(chart.edit) : toast(t('rt.needPts'))));
+  $('#rt-cancel').addEventListener('click', () => {
+    if (chart.edit.pts.length && !confirm(t('rt.cancelConfirm'))) return;
+    chart.edit = null; renderChartPanel(); requestRender();
+  });
+  $('#rt-save').addEventListener('click', saveRouteEdit);
+  // Route active
+  $('#rt-prev').addEventListener('click', () => setLeg(rnav.i - 1));
+  $('#rt-skip').addEventListener('click', () => setLeg(rnav.i + 1));
+  $('#rt-guide').addEventListener('click', () => { startCompass(true); openGuide('route'); });
+  $('#rt-stop').addEventListener('click', () => stopRoute(true));
+  $('#nv-route').addEventListener('click', (e) => { if (e.target.closest('[data-open-chart]')) { navStack.length = 0; go('chart', false); } });
+  $('#nav-alarm-ok').addEventListener('click', ackNavAlarm);
+  // Trace
+  $('#trk-gpx').addEventListener('click', () => (track.length > 1 ? exportTrackGPX() : toast(t('rt.trackEmpty'))));
+  $('#trk-clear').addEventListener('click', () => {
+    if (!track.length || !confirm(t('rt.trackConfirm'))) return;
+    track.length = 0; saveTrack(); renderChartPanel(); requestRender();
+  });
+}
+
+function openRouteEditor(e) {
+  chart.edit = e;
+  $('#rt-name').value = e.name;
+  if (e.pts.length) fitChart(e.pts.map(ptPos));
+  renderChartPanel(); requestRender();
+  window.scrollTo(0, 0);
+}
+function saveRouteEdit() {
+  const e = chart.edit;
+  if (!e.pts.length) return toast(t('rt.needPts'));
+  e.name = $('#rt-name').value.trim().slice(0, 40) || e.name;
+  const r = routes.find((x) => x.id === e.id);
+  if (r) { r.name = e.name; r.pts = e.pts; } else routes.push({ id: Date.now(), name: e.name, pts: e.pts });
+  saveRoutes();
+  chart.edit = null; renderChartPanel(); requestRender();
+  toast(t('rt.saved'), 1500);
+}
+function exportRouteGPX(r) {
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+  <rte><name>${xml(r.name)}</name>
+${r.pts.map((p) => `    <rtept lat="${p.lat}" lon="${p.lon}"><name>${xml(p.name)}</name></rtept>`).join('\n')}
+  </rte>
+</gpx>`;
+  shareFile(`${(r.name || 'route').replace(/[\\/:*?"<>|]+/g, '_')}.gpx`, gpx, 'application/gpx+xml');
+}
+
+function renderRouteEdit() {
+  const e = chart.edit;
+  if (!e) return;
+  $('#rt-edit-total').textContent = e.pts.length ? `${t('rt.pts', { n: e.pts.length })} · ${fmtRange(routeLength(e.pts))}` : '';
+  $('#rt-edit-list').innerHTML = e.pts.length ? e.pts.map((p, k) => {
+    const prev = e.pts[k - 1];
+    const leg = prev ? `${fmtRange(legDist(prev, p))} · ${fmtDeg(shownBearing(legBearing(prev, p)))}` : t('rt.first');
+    return `<li><span class="n">${k + 1}</span><span><b>${xml(p.name)}</b><br><span class="muted small">${leg}</span></span><button data-rt-rm="${k}" aria-label="✕">✕</button></li>`;
+  }).join('') : `<li class="muted small">${t('rt.empty')}</li>`;
+}
+function renderRouteList() {
+  $('#rt-list').innerHTML = routes.length ? routes.map((r) => `<div class="wp-item">
+      <span class="ic" aria-hidden="true">🧭</span><span class="nm">${xml(r.name)}${rnav?.id === r.id ? ' ▶' : ''}</span>
+      <span class="go">
+        <button class="primary" data-rt="go" data-id="${r.id}" aria-label="${t('rt.go')}">▶</button>
+        <button data-rt="rev" data-id="${r.id}" aria-label="${t('rt.reverse')}">⇄</button>
+        <button data-rt="edit" data-id="${r.id}" aria-label="${t('rt.edit')}">✏️</button>
+        <button data-rt="del" data-id="${r.id}" aria-label="🗑">🗑</button>
+      </span>
+      <span class="small muted">${t('rt.pts', { n: r.pts.length })} · ${fmtRange(routeLength(r.pts))}</span>
+    </div>`).join('') : `<p class="muted small" style="margin:0">${t('rt.none')}</p>`;
+}
+function renderChartPanel() {
+  const editing = !!chart.edit;
+  $('#rt-edit').classList.toggle('hidden', !editing);
+  $('#rt-card').classList.toggle('hidden', editing);
+  if (editing) renderRouteEdit(); else renderRouteList();
+  renderRouteBar(); renderFollowBtn(); renderChoices();
+  $$('#rt-alarms button[data-dist]').forEach((b) => { b.textContent = fmtChoiceDist(+b.dataset.v); });
+  $$('#rt-alarms .dist-u').forEach((el) => { el.textContent = settings.uDist === 'nm' ? `(${t('u.nm')})` : ''; });
+  $('#trk-info').textContent = track.length > 1 ? `${track.length} pts · ${fmtDate(track[0][2])}` : '';
+}
+
 // ───────────────────────────── Navigation ─────────────────────────────
 
 let screen = 'home';
@@ -980,19 +1516,20 @@ const navStack = [];
 function go(name, push = true) {
   if (push && screen !== name) navStack.push(screen);
   screen = name;
-  for (const s of ['home', 'drop', 'watch', 'nav', 'memo', 'memo-page', 'logbook', 'log', 'settings', 'wpts', 'guide']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  for (const s of ['home', 'drop', 'watch', 'nav', 'chart', 'memo', 'memo-page', 'logbook', 'log', 'settings', 'wpts', 'guide']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
   document.body.classList.toggle('on-guide', name === 'guide');
   if (name === 'logbook') renderLogbookList();
   if (name === 'wpts') renderWpList();
   if (name === 'guide') renderGuide();
   // Barre d'onglets sur les écrans principaux
-  const tab = { home: 'anchor', watch: 'anchor', nav: 'nav', memo: 'memo', 'memo-page': 'memo' }[name];
+  const tab = { home: 'anchor', watch: 'anchor', nav: 'nav', chart: 'chart', memo: 'memo', 'memo-page': 'memo' }[name];
   document.body.classList.toggle('has-tabbar', !!tab);
   for (const b of $$('#tabbar button')) b.classList.toggle('on', b.dataset.tab === tab);
   // Écran allumé en navigation ; hors surveillance, on le libère en quittant l'onglet.
   updateWakeLock();
   if (name === 'home') renderCompass();
   if (name === 'nav') renderNav();
+  if (name === 'chart') { resizeChart(); renderChartPanel(); drawChart(); }
   if (name === 'log') renderLog();
   if (name === 'settings') renderSettings();
   if (name === 'drop') { resizeRadar(radarDrop); renderDrop(); }
@@ -1068,7 +1605,7 @@ function getTile(url, load = true) {
 }
 
 /** Dessine une couche de tuiles centrée sur `center` à l'échelle `scale` (px canvas par mètre). */
-function drawTileLayer(ctx, layer, center, scale, W) {
+function drawTileLayer(ctx, layer, center, scale, W, H = W) {
   const dpr = devicePixelRatio, lat = center.latitude, cosl = Math.cos((lat * Math.PI) / 180);
   // Zoom tel qu'un pixel de tuile ≈ un pixel CSS.
   let z = Math.round(Math.log2((156543.03392 * cosl * scale) / dpr));
@@ -1077,14 +1614,14 @@ function drawTileLayer(ctx, layer, center, scale, W) {
   const wx = ((center.longitude + 180) / 360) * n * 256;
   const sl = Math.sin((lat * Math.PI) / 180);
   const wy = (0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI)) * n * 256;
-  const half = W / 2 / k;
-  const x0 = Math.floor((wx - half) / 256), x1 = Math.floor((wx + half) / 256);
-  const y0 = Math.max(0, Math.floor((wy - half) / 256)), y1 = Math.min(n - 1, Math.floor((wy + half) / 256));
+  const halfX = W / 2 / k, halfY = H / 2 / k;
+  const x0 = Math.floor((wx - halfX) / 256), x1 = Math.floor((wx + halfX) / 256);
+  const y0 = Math.max(0, Math.floor((wy - halfY) / 256)), y1 = Math.min(n - 1, Math.floor((wy + halfY) / 256));
   const size = 256 * k + 0.5; // +0.5 : évite les fines lignes entre tuiles
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
       const x = ((tx % n) + n) % n;
-      const dx = W / 2 + (tx * 256 - wx) * k, dy = W / 2 + (ty * 256 - wy) * k;
+      const dx = W / 2 + (tx * 256 - wx) * k, dy = H / 2 + (ty * 256 - wy) * k;
       const img = getTile(layer.url(z, x, ty));
       if (img) { ctx.drawImage(img, dx, dy, size, size); continue; }
       // En attendant : morceau agrandi d'une tuile parente déjà chargée.
@@ -1100,20 +1637,20 @@ function drawTileLayer(ctx, layer, center, scale, W) {
 }
 
 /** Fond de carte + voile pour garder le radar lisible. Renvoie le texte d'attribution, ou null. */
-function drawMap(ctx, center, scale, W, night) {
+function drawMap(ctx, center, scale, W, night, H = W, veil = 0.35) {
   const base = MAP_LAYERS[settings.mapLayer];
   if (!base && !settings.seamarks) return null;
   ctx.save();
-  if (base) drawTileLayer(ctx, base, center, scale, W);
+  if (base) drawTileLayer(ctx, base, center, scale, W, H);
   if (base) {
     if (night) { // carte en rouge sombre : préserve la vision nocturne
-      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#ff2000'; ctx.fillRect(0, 0, W, W);
-      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, W);
+      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#ff2000'; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, H);
     } else {
-      ctx.fillStyle = settings.mapLayer === 'sat' ? 'rgba(7,18,32,.15)' : 'rgba(7,18,32,.35)'; ctx.fillRect(0, 0, W, W);
+      ctx.fillStyle = `rgba(7,18,32,${settings.mapLayer === 'sat' ? veil * 0.43 : veil})`; ctx.fillRect(0, 0, W, H);
     }
   }
-  if (settings.seamarks) drawTileLayer(ctx, SEAMARKS, center, scale, W);
+  if (settings.seamarks) drawTileLayer(ctx, SEAMARKS, center, scale, W, H);
   ctx.restore();
   return [base?.attr, settings.seamarks ? SEAMARKS.attr : null].filter(Boolean).join(' · ');
 }
@@ -1144,6 +1681,21 @@ function resizeRadar(r) {
 function niceStep(range) {
   const raw = range / 3, p = 10 ** Math.floor(Math.log10(raw)), n = raw / p;
   return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p;
+}
+
+/** Bateau vu de dessus, pointé vers `heading` (degrés vrais) ; simple rond si le cap est inconnu. */
+function drawBoatIcon(ctx, x, y, heading, col, night) {
+  const dpr = devicePixelRatio;
+  ctx.fillStyle = night ? col('--text') : '#fff'; ctx.strokeStyle = col('--primary'); ctx.lineWidth = 3 * dpr;
+  if (heading == null) { ctx.beginPath(); ctx.arc(x, y, 7 * dpr, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); return; }
+  ctx.save(); ctx.translate(x, y); ctx.rotate((heading * Math.PI) / 180);
+  ctx.beginPath();
+  if (settings.boatType === 'motor') { // coque de vedette : étrave pointue, tableau arrière droit
+    ctx.moveTo(0, -14 * dpr); ctx.quadraticCurveTo(7 * dpr, -6 * dpr, 7 * dpr, 2 * dpr); ctx.lineTo(7 * dpr, 10 * dpr);
+    ctx.lineTo(-7 * dpr, 10 * dpr); ctx.lineTo(-7 * dpr, 2 * dpr); ctx.quadraticCurveTo(-7 * dpr, -6 * dpr, 0, -14 * dpr);
+  } else { ctx.moveTo(0, -13 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 5 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr); }
+  ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill(); ctx.restore();
 }
 
 function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
@@ -1219,19 +1771,8 @@ function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
       ctx.strokeStyle = col('--text'); ctx.lineWidth = 2 * dpr;
       ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + L * Math.sin(h), by - L * Math.cos(h)); ctx.stroke();
     }
-    ctx.fillStyle = night ? col('--text') : '#fff'; ctx.strokeStyle = col('--primary'); ctx.lineWidth = 3 * dpr;
-    if (compass.fresh) { // bateau orienté selon la boussole (cap vrai : la carte est au nord vrai)
-      ctx.save(); ctx.translate(bx, by); ctx.rotate((trueHeading() * Math.PI) / 180);
-      ctx.beginPath();
-      if (settings.boatType === 'motor') { // coque de vedette : étrave pointue, tableau arrière droit
-        ctx.moveTo(0, -14 * dpr); ctx.quadraticCurveTo(7 * dpr, -6 * dpr, 7 * dpr, 2 * dpr); ctx.lineTo(7 * dpr, 10 * dpr);
-        ctx.lineTo(-7 * dpr, 10 * dpr); ctx.lineTo(-7 * dpr, 2 * dpr); ctx.quadraticCurveTo(-7 * dpr, -6 * dpr, 0, -14 * dpr);
-      } else { ctx.moveTo(0, -13 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 5 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr); }
-      ctx.closePath();
-      ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill(); ctx.restore();
-    } else {
-      ctx.beginPath(); ctx.arc(bx, by, 7 * dpr, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
-    }
+    // bateau orienté selon la boussole (cap vrai : la carte est au nord vrai)
+    drawBoatIcon(ctx, bx, by, compass.fresh ? trueHeading() : null, col, night);
   }
 
   // Ancre
@@ -1551,10 +2092,13 @@ function renderLog() {
 
 // ───────────────────────────── Réglages ─────────────────────────────
 
-function renderSettings() {
-  $$('[data-check]').forEach((el) => { el.checked = !!settings[el.dataset.check]; });
+function renderChoices() {
   $$('[data-choice]').forEach((box) => box.querySelectorAll('button').forEach((b) =>
     b.classList.toggle('on', String(settings[box.dataset.choice]) === b.dataset.v)));
+}
+function renderSettings() {
+  $$('[data-check]').forEach((el) => { el.checked = !!settings[el.dataset.check]; });
+  renderChoices();
   $('#set-map').value = settings.mapLayer;
   for (const id of ['#set-lang', '#disc-lang']) $(id).value = settings.lang;
   $('#about').textContent = t('set.about', { v: VERSION });
@@ -1586,6 +2130,8 @@ function refreshAll() {
     el.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', t(i ? 'plus' : 'minus')));
   });
   renderGPS(); renderCompass(); renderLogbookCard(); renderWpCard(); renderMobBtn(); renderBoatIdentity();
+  checkNavAlarms();
+  if (screen === 'chart') { renderChartPanel(); requestRender(); }
   if (screen === 'wpts') renderWpList();
   if (screen === 'guide') renderGuide();
   if (memoIndex != null) openMemo(memoIndex, true); // fiche ouverte, même cachée sous les réglages
@@ -1737,6 +2283,7 @@ function bind() {
     if (['uLen', 'uSpeed', 'uDist', 'coordFmt', 'headingRef'].includes(key)) refreshAll();
     if (key === 'alarmTone') { sound.init(); }
     if (key === 'boatType') { applyLook(); refreshAll(); }
+    if (['xteLimit', 'dangerRadius', 'arriveRadius'].includes(key)) { navAlarm.xteSince = null; checkNavAlarms(); renderRouteBar(); requestRender(); }
   }));
   // Langue (réglages et fenêtre de premier lancement)
   const langOptions = `<option value="auto">${'🌐'} Auto</option>` + LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
@@ -1756,7 +2303,7 @@ function bind() {
   });
   // Carte
   $('#set-map').addEventListener('change', (e) => { settings.mapLayer = e.target.value; saveSettings(); });
-  $$('.radar-tools').forEach((box) => {
+  $$('.radar-tools[data-radar]').forEach((box) => {
     const radar = box.dataset.radar === 'drop' ? radarDrop : radarWatch;
     box.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
       radar.zoom = Math.min(64, Math.max(0.125, radar.zoom * (+b.dataset.zoom > 0 ? 2 : 0.5)));
@@ -1774,8 +2321,9 @@ function bind() {
   $$('#tabbar button').forEach((b) => b.addEventListener('click', () => {
     navStack.length = 0;
     const t = b.dataset.tab;
-    go(t === 'nav' ? 'nav' : t === 'memo' ? 'memo' : watch.active ? 'watch' : 'home', false);
+    go(['nav', 'chart', 'memo'].includes(t) ? t : watch.active ? 'watch' : 'home', false);
   }));
+  bindChart();
 
   // Mémo : une tuile par fiche, fiches feuilletables (précédente / suivante)
   renderMemoGrid();
@@ -1860,7 +2408,7 @@ function bind() {
   // Arrière-plan : iOS suspend la page (et le GPS). On le signale au retour.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      watch.hiddenAt = Date.now(); persistActive(true); saveTrip(true);
+      watch.hiddenAt = Date.now(); persistActive(true); saveTrip(true); saveTrack();
     } else {
       wakeLock = null; updateWakeLock(); // le verrou est perdu quand la page est masquée
       setTimeout(logbookTick, 3000);
@@ -1873,11 +2421,13 @@ function bind() {
       watch.hiddenAt = null;
     }
   });
-  window.addEventListener('pagehide', () => { persistActive(true); saveTrip(true); });
-  window.addEventListener('resize', () => { resizeRadar(radarDrop); resizeRadar(radarWatch); if (screen === 'drop') renderDrop(); if (screen === 'watch') renderWatch(); if (screen === 'nav') renderNav(); });
+  window.addEventListener('pagehide', () => { persistActive(true); saveTrip(true); saveTrack(); });
+  window.addEventListener('resize', () => { resizeRadar(radarDrop); resizeRadar(radarWatch); resizeChart(); if (screen === 'drop') renderDrop(); if (screen === 'watch') renderWatch(); if (screen === 'nav') renderNav(); if (screen === 'chart') drawChart(); });
   setInterval(() => {
     renderGPS(); renderMobBtn();
+    checkNavAlarms(); // coupe l'alarme si le GPS est perdu, reprend après la sourdine
     if (screen === 'drop') renderDrop(); if (screen === 'nav') renderNav(); if (screen === 'guide') renderGuide();
+    if (screen === 'chart') { renderRouteBar(); requestRender(); }
   }, 2000);
 }
 
@@ -1902,7 +2452,8 @@ async function init() {
     handleAssessment(watch.evaluator.tick(Date.now()));
     toast(t('restored.toast'), 6000);
     document.addEventListener('pointerdown', () => sound.unlock(), { once: true });
-  } else go({ nav: 'nav', memo: 'memo' }[settings.startTab] ?? 'home', false);
+  } else go({ nav: 'nav', chart: 'chart', memo: 'memo' }[settings.startTab] ?? 'home', false);
+  if (rnav) document.addEventListener('pointerdown', () => sound.unlock(), { once: true }); // bips de route après rechargement
   renderMobBtn();
   if (mob.active) openGuide('mob'); // MOB en cours au rechargement : on y retourne directement
   renderSettings(); // valeurs des sélecteurs de langue (aussi dans la fenêtre de premier lancement)

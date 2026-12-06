@@ -37,6 +37,16 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
 - **Points GPS** (onglet Navigation) : un toucher enregistre la position comme coin de pêche,
   mouillage, danger ou point. Liste avec distance et relèvement, renommage, export GPX, et guidage
   par flèche vers le point choisi.
+- **Onglet Carte** : carte nord en haut qui suit le bateau (déplacement au doigt, pincement pour
+  zoomer, bouton ⌖ pour revenir au bateau). Elle affiche la trace, le vecteur de route (position dans
+  6 min), les points GPS, les zones de danger et les routes. Trace exportable en GPX.
+- **Routes** : tracé en touchant la carte (ou vos points GPS), enregistrement, démarrage dans un sens
+  ou dans l'autre, export GPX. En navigation : point visé, distance, relèvement, écart de route (avec
+  le côté où corriger), VMG, heure d'arrivée au point et en fin de route. Passage automatique au point
+  suivant dans le rayon d'arrivée ou quand la perpendiculaire est franchie. Rappel sur l'onglet
+  Navigation et flèche de guidage.
+- **Alarmes de navigation** : écart de route au-delà d'un seuil (après 10 s, sourdine 2 min) et
+  approche d'un point ⚠️ danger (sourdine 10 min).
 - **Homme à la mer (MOB)** : bouton rouge, à maintenir 1 s. Il enregistre la position de la chute
   et affiche une grande flèche vers elle, avec la distance, le relèvement, le temps écoulé et les
   consignes (bouée, MAYDAY). La flèche suit la boussole, sinon la route GPS, sinon le nord.
@@ -104,7 +114,8 @@ d'un hébergement de fichiers statiques, sans serveur ni base de données :
   `WebApp`. Créez un compte gratuit pour que le site ne soit pas supprimé.
 
 Pour publier une nouvelle version, modifiez `CACHE` dans `sw.js`. Sinon, les iPhone garderont
-l'ancienne version en cache.
+l'ancienne version en cache. Publiez tous les fichiers d'une version (y compris `lang/`) **avant**
+de changer `CACHE`.
 
 ## Développement
 

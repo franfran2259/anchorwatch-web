@@ -168,7 +168,7 @@ body.night .radar-tools button { background: rgba(40,0,0,.8); color: var(--text)
 .lb-entry button { background: none; color: var(--muted); padding: 0 4px; }
 body.has-tabbar .screen { padding-bottom: calc(env(safe-area-inset-bottom) + 164px); } /* place pour le bouton MOB */
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; grid-template-columns: 1fr 1fr 1fr;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; grid-template-columns: repeat(4, 1fr);
   background: var(--card); border-top: 1px solid var(--card-2); padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px);
 }
 body.has-tabbar .tabbar { display: grid; }
@@ -260,5 +260,36 @@ body.motor .sail-only { display: none !important; }
 body.has-tabbar .mob-btn, body.mob-on .mob-btn { display: flex; }
 body.mob-on .mob-btn { animation: mobpulse .8s ease-in-out infinite alternate; width: 76px; height: 76px; }
 body.on-guide .mob-btn { display: none; }
+/* Carte de navigation et routes */
+.chart { width: 100%; height: min(58vh, 620px); display: block; background: #071220; border-radius: var(--radius); touch-action: none; }
+body.night .chart { background: #000; }
+.radar-tools button.on { background: var(--primary); }
+.btn.primary { background: var(--primary); color: #fff; }
+.segmented.five { grid-template-columns: repeat(5, 1fr); }
+.segmented.five button, #rt-alarms .segmented button { padding: 8px 2px; font-size: calc(13px * var(--fs)); }
+.rt-bar { background: var(--card); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; border-left: 5px solid var(--accent); }
+.rt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rt-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(17px * var(--fs)); }
+.rt-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.rt-btns button { background: var(--card-2); color: var(--text); border-radius: 10px; width: 40px; height: 38px; font-weight: 700; }
+.rt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.rt-grid div { display: flex; flex-direction: column; min-width: 0; }
+.rt-grid span { font-size: calc(11px * var(--fs)); color: var(--muted); }
+.rt-grid b { font-size: calc(18px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-grid b.bad { color: var(--danger); }
+.rt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rt-list li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; background: var(--card-2); border-radius: 10px; padding: 6px 8px; }
+.rt-list li.muted { display: block; background: none; }
+.rt-list .n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #000; display: grid; place-items: center; font-weight: 800; font-size: calc(13px * var(--fs)); }
+.rt-list button { background: none; color: var(--muted); font-size: calc(18px * var(--fs)); padding: 0 6px; }
+#nv-route { border-left: 5px solid var(--accent); }
+#nv-route .row { gap: 8px; }
+.nav-alarm {
+  position: fixed; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 8px); z-index: 48; max-width: 540px; margin: 0 auto;
+  background: var(--danger); color: #fff; border-radius: var(--radius); padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+  font-weight: 800; font-size: calc(17px * var(--fs)); box-shadow: 0 4px 18px rgba(0,0,0,.45); animation: mobpulse .8s ease-in-out infinite alternate;
+}
+.nav-alarm span { flex: 1; }
+.nav-alarm button { background: #fff; color: #b00; border-radius: 10px; padding: 10px 16px; font-weight: 800; }
 .log-item { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .log-item .row.gap button { flex: 1; }

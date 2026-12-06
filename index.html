@@ -171,6 +171,7 @@
       <div class="stat"><span data-i18n="nv.sogAvg"></span><b id="nv-sog-avg">—</b></div>
       <div class="stat"><span data-i18n="nv.sogMax"></span><b id="nv-sog-max">—</b></div>
     </section>
+    <section class="card hidden" id="nv-route"></section>
     <section class="card sail-only" id="heel-card">
       <div class="row between">
         <span class="label" data-i18n="heel"></span>
@@ -217,6 +218,81 @@
           <button data-win="1">1 min</button><button data-win="5">5 min</button><button data-win="15">15 min</button>
         </div></div>
       <div class="muted small" id="avg-note"></div>
+    </section>
+  </main>
+
+  <!-- ═════ Carte de navigation ═════ -->
+  <main id="screen-chart" class="screen hidden">
+    <header class="topbar">
+      <h1>🗺️ <span data-i18n="tab.chart"></span></h1>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
+      </div>
+    </header>
+    <section id="rt-bar" class="rt-bar hidden">
+      <div class="rt-head"><b id="rt-next"></b>
+        <span class="rt-btns">
+          <button id="rt-prev" data-i18n-aria="rt.prev">⏮</button><button id="rt-skip" data-i18n-aria="rt.skip">⏭</button>
+          <button id="rt-guide" data-i18n-aria="rt.guide">➜</button><button id="rt-stop" data-i18n-aria="rt.stop">✕</button>
+        </span></div>
+      <div class="rt-grid">
+        <div><span data-i18n="rt.dtw"></span><b id="rt-dtw">—</b></div>
+        <div><span data-i18n="rt.btw"></span><b id="rt-btw">—</b></div>
+        <div><span data-i18n="rt.xte"></span><b id="rt-xte">—</b></div>
+        <div><span data-i18n="rt.eta"></span><b id="rt-eta">—</b></div>
+      </div>
+      <div class="muted small" id="rt-sub"></div>
+    </section>
+    <div class="radar-wrap"><canvas id="chart" class="chart"></canvas>
+      <div class="radar-tools">
+        <button id="ch-zin" data-i18n-aria="zoom.in">＋</button>
+        <button id="ch-zout" data-i18n-aria="zoom.out">－</button>
+        <button id="ch-layer" data-i18n-aria="map.change">🗺️</button>
+        <button id="ch-follow" data-i18n-aria="ch.follow">⌖</button>
+      </div>
+    </div>
+    <section class="card hidden" id="rt-edit">
+      <div class="row between"><b>✏️ <span data-i18n="rt.editing"></span></b><span class="muted small" id="rt-edit-total"></span></div>
+      <label class="field"><span data-i18n="rt.name"></span><input id="rt-name" maxlength="40" autocomplete="off"></label>
+      <p class="muted small" style="margin:0" data-i18n="rt.tapHint"></p>
+      <ol id="rt-edit-list" class="rt-list"></ol>
+      <div class="row gap">
+        <button class="btn" id="rt-undo" style="flex:1">↩ <span data-i18n="rt.undo"></span></button>
+        <button class="btn" id="rt-here" style="flex:1" data-i18n="rt.here"></button>
+        <button class="btn" id="rt-gpx">GPX</button>
+      </div>
+      <div class="row gap">
+        <button class="btn" id="rt-cancel" style="flex:1" data-i18n="rt.cancel"></button>
+        <button class="btn primary" id="rt-save" style="flex:1" data-i18n="rt.save"></button>
+      </div>
+    </section>
+    <section class="card" id="rt-card">
+      <div class="row between"><b>🧭 <span data-i18n="rt.title"></span></b><button class="small-btn" id="rt-new" data-i18n="rt.new"></button></div>
+      <div id="rt-list"></div>
+    </section>
+    <section class="card" id="rt-alarms">
+      <b>🔔 <span data-i18n="rt.alarms"></span></b>
+      <span class="label"><span data-i18n="rt.xteLimit"></span> <i class="dist-u"></i></span>
+      <div class="segmented five" data-choice="xteLimit" data-num>
+        <button data-v="0" data-dist></button><button data-v="92.6" data-dist></button><button data-v="185.2" data-dist></button><button data-v="463" data-dist></button><button data-v="926" data-dist></button>
+      </div>
+      <span class="label"><span data-i18n="rt.arrive"></span> <i class="dist-u"></i></span>
+      <div class="segmented four" data-choice="arriveRadius" data-num>
+        <button data-v="46.3" data-dist></button><button data-v="92.6" data-dist></button><button data-v="185.2" data-dist></button><button data-v="463" data-dist></button>
+      </div>
+      <span class="label"><span data-i18n="rt.danger"></span> <i class="dist-u"></i></span>
+      <div class="segmented four" data-choice="dangerRadius" data-num>
+        <button data-v="0" data-dist></button><button data-v="92.6" data-dist></button><button data-v="185.2" data-dist></button><button data-v="463" data-dist></button>
+      </div>
+      <p class="muted small" style="margin:0" data-i18n="rt.alarmNote"></p>
+    </section>
+    <section class="card">
+      <div class="row between"><span class="label" data-i18n="rt.track"></span><span class="muted small" id="trk-info"></span></div>
+      <div class="row gap">
+        <button class="btn" id="trk-gpx" style="flex:1" data-i18n="rt.trackGpx"></button>
+        <button class="btn danger-outline" id="trk-clear" data-i18n="rt.trackClear"></button>
+      </div>
+      <p class="muted small" style="margin:0" data-i18n="rt.chartNote"></p>
     </section>
   </main>
 
@@ -325,8 +401,8 @@
       <h3 data-i18n="set.general"></h3>
       <div class="row between"><label for="set-lang" class="label">🌐 <span data-i18n="set.lang"></span></label><select id="set-lang"></select></div>
       <div class="row between"><span class="label" data-i18n="set.startTab"></span>
-        <div class="segmented three" data-choice="startTab">
-          <button data-v="anchor">⚓</button><button data-v="nav" class="boat-ic">⛵</button><button data-v="memo">📖</button>
+        <div class="segmented four" data-choice="startTab">
+          <button data-v="anchor">⚓</button><button data-v="nav" class="boat-ic">⛵</button><button data-v="chart">🗺️</button><button data-v="memo">📖</button>
         </div></div>
       <div class="row between"><span class="label" data-i18n="set.boat"></span>
         <div class="segmented" data-choice="boatType"><button data-v="sail">⛵ <span data-i18n="boat.sail"></span></button><button data-v="motor">🚤 <span data-i18n="boat.motor"></span></button></div></div>
@@ -454,8 +530,11 @@
   <nav id="tabbar" class="tabbar" data-i18n-aria="tabs">
     <button data-tab="anchor"><span aria-hidden="true">⚓</span><em data-i18n="tab.anchor"></em></button>
     <button data-tab="nav"><span aria-hidden="true" class="boat-ic">⛵</span><em data-i18n="tab.nav"></em></button>
+    <button data-tab="chart"><span aria-hidden="true">🗺️</span><em data-i18n="tab.chart"></em></button>
     <button data-tab="memo"><span aria-hidden="true">📖</span><em data-i18n="tab.memo"></em></button>
   </nav>
+
+  <div id="nav-alarm" class="nav-alarm hidden" role="alert"><span id="nav-alarm-text"></span><button id="nav-alarm-ok" data-i18n="na.ok"></button></div>
 
   <button id="mob-btn" class="mob-btn" data-i18n-aria="mob.aria"><b>MOB</b><span id="mob-btn-dist"></span></button>
 
