@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>AnchorWatch</title>
-  <meta name="description" content="Alarme de mouillage GPS, hors ligne.">
+  <meta name="description" content="GPS anchor alarm, offline.">
   <meta name="theme-color" content="#0b1726">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -14,6 +14,12 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Thème appliqué avant l'affichage (évite un flash de la mauvaise couleur).
+    try { const s = JSON.parse(localStorage.getItem('aw.settings') || '{}'), c = document.documentElement;
+      c.dataset.theme = s.theme || 'dark'; if (s.color) c.dataset.color = s.color; if (s.fontScale) c.style.setProperty('--fs', s.fontScale);
+    } catch {}
+  </script>
 </head>
 <body>
   <!-- ═════ Accueil ═════ -->
@@ -21,206 +27,200 @@
     <header class="topbar">
       <h1>⚓ AnchorWatch</h1>
       <div class="topbar-actions">
-        <button class="icon-btn" data-go="log" aria-label="Journal">📒</button>
-        <button class="icon-btn" data-go="settings" aria-label="Réglages">⚙️</button>
+        <button class="icon-btn" data-go="log" data-i18n-aria="a.log">📒</button>
+        <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
       </div>
     </header>
     <section class="card" id="gps-card">
       <div class="row between">
         <span class="label">GPS</span>
-        <span id="gps-status" class="pill">Recherche…</span>
+        <span id="gps-status" class="pill" data-i18n="gps.searching"></span>
       </div>
-      <div id="gps-detail" class="muted small">Autorisez la localisation quand Safari la demande.</div>
+      <div id="gps-detail" class="muted small" data-i18n="gps.allow"></div>
     </section>
     <section class="card" id="compass-card">
       <div class="row between">
-        <span class="label">Boussole</span>
+        <span class="label" data-i18n="compass"></span>
         <span id="compass-value" class="pill">—</span>
       </div>
       <canvas id="compass-rose" class="compass-rose"></canvas>
-      <button class="btn" id="btn-compass-on">🧭 Activer la boussole</button>
-      <div id="compass-note" class="muted small center">Cap vers lequel pointe le haut du téléphone (magnétique). Éloignez-le du moteur et des masses métalliques.</div>
+      <button class="btn" id="btn-compass-on" data-i18n="compass.on"></button>
+      <div id="compass-note" class="muted small center"></div>
     </section>
-    <div id="install-hint" class="card hint hidden">
-      Pour l'installer : touchez <b>Partager</b> <span aria-hidden="true">⬆︎</span> puis
-      <b>« Sur l'écran d'accueil »</b>. L'app fonctionne ensuite hors ligne.
-    </div>
-    <button id="btn-drop" class="big-btn primary">⚓ Mouiller l'ancre</button>
-    <p class="muted small center">
-      Pendant la surveillance, gardez l'app <b>ouverte, au premier plan, écran allumé</b>
-      et l'iPhone branché.
-    </p>
+    <div id="install-hint" class="card hint hidden" data-i18n-html="install.hint"></div>
+    <button id="btn-drop" class="big-btn primary" data-i18n="drop.btn"></button>
+    <p class="muted small center" data-i18n-html="home.note"></p>
   </main>
 
   <!-- ═════ Mouillage ═════ -->
   <main id="screen-drop" class="screen hidden">
     <header class="topbar">
-      <button class="text-btn" id="drop-cancel">Annuler</button>
-      <h2>Mouillage</h2>
+      <button class="text-btn" id="drop-cancel" data-i18n="cancel"></button>
+      <h2 data-i18n="drop.title"></h2>
       <span class="spacer"></span>
     </header>
     <div class="radar-wrap"><canvas id="radar-drop" class="radar"></canvas>
-      <div class="radar-hint">Faites glisser pour déplacer l'ancre</div>
+      <div class="radar-hint" data-i18n="drag.hint"></div>
       <div class="radar-tools" data-radar="drop">
-        <button data-zoom="-1" aria-label="Zoom avant">＋</button>
-        <button data-zoom="1" aria-label="Zoom arrière">－</button>
-        <button data-map aria-label="Changer de carte">🗺️</button>
+        <button data-zoom="-1" data-i18n-aria="zoom.in">＋</button>
+        <button data-zoom="1" data-i18n-aria="zoom.out">－</button>
+        <button data-map data-i18n-aria="map.change">🗺️</button>
       </div>
       <div class="nudge">
-        <button data-nudge="0,1" aria-label="Ancre 1 m au nord">▲</button>
-        <button data-nudge="-1,0" aria-label="Ancre 1 m à l'ouest">◀</button>
-        <button data-nudge="1,0" aria-label="Ancre 1 m à l'est">▶</button>
-        <button data-nudge="0,-1" aria-label="Ancre 1 m au sud">▼</button>
+        <button data-nudge="0,1" data-i18n-aria="nudge.n">▲</button>
+        <button data-nudge="-1,0" data-i18n-aria="nudge.w">◀</button>
+        <button data-nudge="1,0" data-i18n-aria="nudge.e">▶</button>
+        <button data-nudge="0,-1" data-i18n-aria="nudge.s">▼</button>
       </div>
     </div>
     <section class="card">
-      <div class="row between"><span class="label">Heure</span><input type="time" id="drop-time"></div>
-      <div class="row between"><span class="label">Position</span><span id="drop-pos" class="mono small"></span></div>
+      <div class="row between"><span class="label" data-i18n="drop.time"></span><input type="time" id="drop-time"></div>
+      <div class="row between"><span class="label" data-i18n="drop.pos"></span><span id="drop-pos" class="mono small"></span></div>
       <div class="row between" id="bow-row">
-        <span class="label">Cap du bateau <small class="muted">(décalage étrave <span id="bow-dist"></span> m)</small></span>
+        <span class="label"><span data-i18n="drop.heading"></span> <small class="muted" id="bow-note"></small></span>
         <span class="row gap"><input type="number" id="drop-heading" inputmode="numeric" min="0" max="359" placeholder="—" class="num">°
           <button class="small-btn" id="btn-compass">🧭</button></span>
       </div>
-      <button class="text-btn small" id="drop-recapture">↻ Reprendre la position GPS actuelle</button>
+      <button class="text-btn small" id="drop-recapture" data-i18n="drop.recapture"></button>
     </section>
     <section class="card">
-      <div class="row between"><span class="label">Chaîne</span>
+      <div class="row between"><span class="label" data-i18n="rode"></span>
         <div class="stepper" data-field="rodeLength" data-step="5" data-min="0" data-max="300" data-unit="m"></div></div>
       <div class="segmented" id="radius-mode">
-        <button data-mode="computed">Rayon calculé</button><button data-mode="manual">Rayon manuel</button>
+        <button data-mode="computed" data-i18n="r.computed"></button><button data-mode="manual" data-i18n="r.manual"></button>
       </div>
       <div id="computed-fields">
-        <div class="row between"><span class="label">Sonde (fond)</span>
+        <div class="row between"><span class="label" data-i18n="depth"></span>
           <div class="stepper" data-field="depth" data-step="0.5" data-min="0" data-max="100" data-unit="m"></div></div>
-        <div class="row between"><span class="label">Hauteur de l'étrave</span>
+        <div class="row between"><span class="label" data-i18n="bowH"></span>
           <div class="stepper" data-field="bowHeight" data-step="0.1" data-min="0" data-max="10" data-unit="m"></div></div>
-        <div class="row between"><span class="label">Marée montante à venir</span>
+        <div class="row between"><span class="label" data-i18n="tide"></span>
           <div class="stepper" data-field="tideRise" data-step="0.5" data-min="0" data-max="15" data-unit="m"></div></div>
-        <div class="row between"><span class="label">Marge</span>
+        <div class="row between"><span class="label" data-i18n="margin"></span>
           <div class="stepper" data-field="marginPercent" data-step="5" data-min="0" data-max="100" data-unit="%"></div></div>
-        <div class="row between"><span class="label">Marge fixe</span>
+        <div class="row between"><span class="label" data-i18n="fixedMargin"></span>
           <div class="stepper" data-field="fixedMargin" data-step="1" data-min="0" data-max="50" data-unit="m"></div></div>
         <div id="radius-detail" class="muted small"></div>
         <ul id="radius-warnings" class="warnings"></ul>
       </div>
       <div id="manual-fields" class="hidden">
-        <div class="row between"><span class="label">Rayon</span>
+        <div class="row between"><span class="label" data-i18n="radius"></span>
           <div class="stepper" data-field="manualRadius" data-step="5" data-min="5" data-max="500" data-unit="m"></div></div>
       </div>
-      <div class="row between big-line"><span>Rayon d'alarme</span><b id="drop-radius">— m</b></div>
+      <div class="row between big-line"><span data-i18n="alarmRadius"></span><b id="drop-radius">—</b></div>
     </section>
-    <button id="btn-arm" class="big-btn danger">🔒 Verrouiller et surveiller</button>
+    <button id="btn-arm" class="big-btn danger" data-i18n="arm"></button>
   </main>
 
   <!-- ═════ Surveillance ═════ -->
   <main id="screen-watch" class="screen hidden">
     <div id="status-banner" class="status-banner">—</div>
     <div class="radar-wrap"><canvas id="radar-watch" class="radar"></canvas>
-      <div class="radar-hint hidden" id="watch-edit-hint">Faites glisser pour déplacer l'ancre</div>
+      <div class="radar-hint hidden" id="watch-edit-hint" data-i18n="drag.hint"></div>
       <div class="radar-tools" data-radar="watch">
-        <button data-zoom="-1" aria-label="Zoom avant">＋</button>
-        <button data-zoom="1" aria-label="Zoom arrière">－</button>
-        <button data-map aria-label="Changer de carte">🗺️</button>
+        <button data-zoom="-1" data-i18n-aria="zoom.in">＋</button>
+        <button data-zoom="1" data-i18n-aria="zoom.out">－</button>
+        <button data-map data-i18n-aria="map.change">🗺️</button>
       </div>
     </div>
     <section class="stats">
-      <div class="stat big"><span>Distance</span><b id="st-distance">—</b></div>
-      <div class="stat big"><span>Rayon</span><b id="st-radius">—</b></div>
-      <div class="stat"><span>Précision</span><b id="st-accuracy">—</b></div>
-      <div class="stat"><span>Dernière position</span><b id="st-age">—</b></div>
-      <div class="stat"><span>Max</span><b id="st-max">—</b></div>
-      <div class="stat"><span>Dérive</span><b id="st-drift">—</b></div>
-      <div class="stat"><span>Vitesse / route</span><b id="st-sog">—</b></div>
-      <div class="stat"><span>Mouillé depuis</span><b id="st-elapsed">—</b></div>
-      <div class="stat wide"><span>Cap boussole (haut du téléphone)</span><b id="st-heading">—</b></div>
+      <div class="stat big"><span data-i18n="st.distance"></span><b id="st-distance">—</b></div>
+      <div class="stat big"><span data-i18n="st.radius"></span><b id="st-radius">—</b></div>
+      <div class="stat"><span data-i18n="st.accuracy"></span><b id="st-accuracy">—</b></div>
+      <div class="stat"><span data-i18n="st.age"></span><b id="st-age">—</b></div>
+      <div class="stat"><span data-i18n="st.max"></span><b id="st-max">—</b></div>
+      <div class="stat"><span data-i18n="st.drift"></span><b id="st-drift">—</b></div>
+      <div class="stat"><span data-i18n="st.sog"></span><b id="st-sog">—</b></div>
+      <div class="stat"><span data-i18n="st.elapsed"></span><b id="st-elapsed">—</b></div>
+      <div class="stat wide"><span data-i18n="st.heading"></span><b id="st-heading">—</b></div>
     </section>
-    <div id="wake-warning" class="card hint hidden"></div>
+    <div id="wake-warning" class="card hint hidden" data-i18n-html="wake.warn"></div>
     <section id="edit-panel" class="card hidden">
-      <div class="row between"><span class="label">Rayon</span>
+      <div class="row between"><span class="label" data-i18n="radius"></span>
         <div class="stepper" id="edit-radius" data-step="5" data-min="5" data-max="500" data-unit="m"></div></div>
       <div class="nudge inline">
-        <span class="label">Déplacer l'ancre (1 m)</span>
+        <span class="label" data-i18n="edit.move"></span>
         <button data-nudge="0,1">▲</button><button data-nudge="-1,0">◀</button>
         <button data-nudge="1,0">▶</button><button data-nudge="0,-1">▼</button>
       </div>
-      <button class="big-btn primary" id="edit-done">🔒 Verrouiller</button>
+      <button class="big-btn primary" id="edit-done" data-i18n="edit.lock"></button>
     </section>
     <div class="actions">
-      <button class="btn" id="btn-edit">✏️ Modifier</button>
-      <button class="btn" id="btn-export-current">⤴︎ Exporter</button>
-      <button class="btn danger-outline" id="btn-raise">⚓ Relever l'ancre</button>
+      <button class="btn" id="btn-edit" data-i18n="btn.edit"></button>
+      <button class="btn" id="btn-export-current" data-i18n="btn.export"></button>
+      <button class="btn danger-outline" id="btn-raise" data-i18n="btn.raise"></button>
     </div>
   </main>
 
   <!-- ═════ Navigation ═════ -->
   <main id="screen-nav" class="screen hidden">
     <header class="topbar">
-      <h1>⛵ Navigation</h1>
+      <h1>⛵ <span data-i18n="tab.nav"></span></h1>
       <div class="topbar-actions">
-        <button class="icon-btn" data-go="log" aria-label="Journal">📒</button>
-        <button class="icon-btn" data-go="settings" aria-label="Réglages">⚙️</button>
+        <button class="icon-btn" data-go="log" data-i18n-aria="a.log">📒</button>
+        <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
       </div>
     </header>
     <section class="stats">
-      <div class="stat big"><span>SOG (vitesse fond)</span><b id="nv-sog">—</b></div>
-      <div class="stat big"><span>COG (route fond)</span><b id="nv-cog">—</b></div>
-      <div class="stat big"><span>Cap (boussole)</span><b id="nv-heading">—</b></div>
-      <div class="stat big"><span>COG moyenne <i id="nv-avg-win"></i></span><b id="nv-cog-avg">—</b></div>
-      <div class="stat"><span>SOG moyenne</span><b id="nv-sog-avg">—</b></div>
-      <div class="stat"><span>SOG max</span><b id="nv-sog-max">—</b></div>
+      <div class="stat big"><span data-i18n="nv.sog"></span><b id="nv-sog">—</b></div>
+      <div class="stat big"><span data-i18n="nv.cog"></span><b id="nv-cog">—</b></div>
+      <div class="stat big"><span><span data-i18n="nv.heading"></span> <i id="nv-ref"></i></span><b id="nv-heading">—</b></div>
+      <div class="stat big"><span><span data-i18n="nv.cogAvg"></span> <i id="nv-avg-win"></i></span><b id="nv-cog-avg">—</b></div>
+      <div class="stat"><span data-i18n="nv.sogAvg"></span><b id="nv-sog-avg">—</b></div>
+      <div class="stat"><span data-i18n="nv.sogMax"></span><b id="nv-sog-max">—</b></div>
     </section>
     <section class="card">
       <div class="row between">
-        <span class="label">Distance parcourue</span>
-        <button class="small-btn" id="nv-trip-reset">Remettre à zéro</button>
+        <span class="label" data-i18n="nv.trip"></span>
+        <button class="small-btn" id="nv-trip-reset" data-i18n="nv.reset"></button>
       </div>
       <div class="trip"><b id="nv-trip">—</b><span class="muted small" id="nv-trip-since"></span></div>
     </section>
     <section class="card" id="logbook-card">
-      <div class="row between"><label for="lb-on" class="label"><b>📓 Carnet de bord</b></label><input type="checkbox" id="lb-on"></div>
-      <div class="row between"><span class="label">Une entrée toutes les</span>
+      <div class="row between"><label for="lb-on" class="label"><b>📓 <span data-i18n="lb.title"></span></b></label><input type="checkbox" id="lb-on"></div>
+      <div class="row between"><span class="label" data-i18n="lb.every"></span>
         <div class="segmented four" id="lb-interval">
-          <button data-min="15">15</button><button data-min="20">20</button><button data-min="30">30</button><button data-min="60">1 h</button>
+          <button data-min="15">15′</button><button data-min="20">20′</button><button data-min="30">30′</button><button data-min="60">1 h</button>
         </div></div>
       <div id="lb-next" class="small"></div>
       <div class="row gap">
-        <button class="btn" id="lb-now" style="flex:1">＋ Entrée maintenant</button>
-        <button class="btn" id="lb-open" style="flex:1">Voir le carnet</button>
+        <button class="btn" id="lb-now" style="flex:1" data-i18n="lb.now"></button>
+        <button class="btn" id="lb-open" style="flex:1" data-i18n="lb.open"></button>
       </div>
     </section>
     <section class="card" id="heel-card">
       <div class="row between">
-        <span class="label">Gîte</span>
-        <span class="row gap"><button class="small-btn" id="nv-heel-zero">Zéro</button><button class="small-btn" id="nv-heel-max-reset">Effacer max</button></span>
+        <span class="label" data-i18n="heel"></span>
+        <span class="row gap"><button class="small-btn" id="nv-heel-zero" data-i18n="heel.zero"></button><button class="small-btn" id="nv-heel-max-reset" data-i18n="heel.clear"></button></span>
       </div>
       <canvas id="heel-gauge" class="heel-gauge"></canvas>
-      <div class="row between small"><span>Max bâbord <b id="nv-heel-port">—</b></span><span>Max tribord <b id="nv-heel-stbd">—</b></span></div>
-      <button class="btn" id="nv-sensors-on">📐 Activer les capteurs (gîte et cap)</button>
-      <div class="muted small">Fixez le téléphone dans l'axe du bateau : à plat, haut vers l'étrave, ou debout, écran vers l'arrière. Bateau droit, touchez <b>Zéro</b>.</div>
+      <div class="row between small"><span><span data-i18n="heel.maxPort"></span> <b id="nv-heel-port">—</b></span><span><span data-i18n="heel.maxStbd"></span> <b id="nv-heel-stbd">—</b></span></div>
+      <button class="btn" id="nv-sensors-on" data-i18n="sensors.on"></button>
+      <div class="muted small" data-i18n-html="heel.help"></div>
     </section>
     <section class="card">
-      <div class="row between"><span class="label">Moyennes sur</span>
+      <div class="row between"><span class="label" data-i18n="avg.over"></span>
         <div class="segmented three" id="nv-window">
           <button data-win="1">1 min</button><button data-win="5">5 min</button><button data-win="15">15 min</button>
         </div></div>
-      <div class="muted small">COG et SOG : GPS, par rapport au nord vrai. Cap : boussole, nord magnétique.</div>
+      <div class="muted small" id="avg-note"></div>
     </section>
   </main>
 
   <!-- ═════ Mémo ═════ -->
   <main id="screen-memo" class="screen hidden">
     <header class="topbar">
-      <h1>📖 Mémo</h1>
+      <h1>📖 <span data-i18n="tab.memo"></span></h1>
       <div class="topbar-actions">
-        <button class="icon-btn" data-go="settings" aria-label="Réglages">⚙️</button>
+        <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
       </div>
     </header>
-    <p class="muted small" style="margin:0">Rappels essentiels, disponibles hors ligne. Balisage : région A (Europe).</p>
+    <p class="muted small" style="margin:0" data-i18n="memo.intro"></p>
     <div id="memo-grid" class="memo-grid"></div>
   </main>
   <main id="screen-memo-page" class="screen hidden">
     <header class="topbar">
-      <button class="text-btn" id="memo-back">‹ Mémo</button><h2 id="memo-title"></h2><span class="spacer"></span>
+      <button class="text-btn" id="memo-back" data-i18n="memo.back"></button><h2 id="memo-title"></h2><span class="spacer"></span>
     </header>
     <article id="memo-body" class="memo-body"></article>
     <div class="memo-nav">
@@ -232,11 +232,11 @@
   <!-- ═════ Carnet de bord ═════ -->
   <main id="screen-logbook" class="screen hidden">
     <header class="topbar">
-      <button class="text-btn" data-back>‹ Retour</button><h2>Carnet de bord</h2><span class="spacer"></span>
+      <button class="text-btn" data-back data-i18n="back"></button><h2 data-i18n="lb.title"></h2><span class="spacer"></span>
     </header>
     <div class="row gap">
-      <button class="btn" id="lb-export-csv" style="flex:1">⤴︎ CSV (tableur)</button>
-      <button class="btn" id="lb-export-gpx" style="flex:1">⤴︎ GPX (carte)</button>
+      <button class="btn" id="lb-export-csv" style="flex:1" data-i18n="lb.csv"></button>
+      <button class="btn" id="lb-export-gpx" style="flex:1" data-i18n="lb.gpx"></button>
       <button class="btn danger-outline" id="lb-clear">🗑</button>
     </div>
     <div id="lb-list"></div>
@@ -245,7 +245,7 @@
   <!-- ═════ Journal ═════ -->
   <main id="screen-log" class="screen hidden">
     <header class="topbar">
-      <button class="text-btn" data-back>‹ Retour</button><h2>Journal</h2><span class="spacer"></span>
+      <button class="text-btn" data-back data-i18n="back"></button><h2 data-i18n="log.title"></h2><span class="spacer"></span>
     </header>
     <div id="log-list"></div>
   </main>
@@ -253,81 +253,139 @@
   <!-- ═════ Réglages ═════ -->
   <main id="screen-settings" class="screen hidden">
     <header class="topbar">
-      <button class="text-btn" data-back>‹ Retour</button><h2>Réglages</h2><span class="spacer"></span>
+      <button class="text-btn" data-back data-i18n="back"></button><h2 data-i18n="a.settings"></h2><span class="spacer"></span>
     </header>
     <section class="card">
-      <h3>Alarme</h3>
-      <div class="row between"><label for="set-warning-on" class="label">Pré-alarme</label><input type="checkbox" id="set-warning-on"></div>
-      <div class="row between"><span class="label">Seuil de pré-alarme</span>
-        <div class="stepper" data-setting="warningPercent" data-step="5" data-min="50" data-max="95" data-unit="%"></div></div>
-      <div class="row between"><span class="label">Sourdine après acquittement</span>
-        <div class="stepper" data-setting="snoozeSeconds" data-step="30" data-min="30" data-max="600" data-unit="s"></div></div>
-      <button class="btn" id="btn-test-alarm">🔊 Tester l'alarme (5 s)</button>
+      <h3 data-i18n="set.general"></h3>
+      <div class="row between"><label for="set-lang" class="label">🌐 <span data-i18n="set.lang"></span></label><select id="set-lang"></select></div>
+      <div class="row between"><span class="label" data-i18n="set.startTab"></span>
+        <div class="segmented three" data-choice="startTab">
+          <button data-v="anchor">⚓</button><button data-v="nav">⛵</button><button data-v="memo">📖</button>
+        </div></div>
+      <div class="row between"><label for="set-awake" class="label" data-i18n="set.keepAwake"></label><input type="checkbox" id="set-awake" data-check="keepAwake"></div>
     </section>
     <section class="card">
-      <h3>GPS</h3>
-      <div class="row between"><span class="label">Précision maximale acceptée</span>
+      <h3 data-i18n="set.look"></h3>
+      <div class="row between"><span class="label" data-i18n="set.theme"></span>
+        <div class="segmented three" data-choice="theme">
+          <button data-v="dark" data-i18n="theme.dark"></button><button data-v="light" data-i18n="theme.light"></button><button data-v="auto" data-i18n="theme.auto"></button>
+        </div></div>
+      <div class="row between"><span class="label" data-i18n="set.color"></span>
+        <div class="swatches" data-choice="color">
+          <button data-v="blue" style="--sw:#2f80ed" aria-label="blue"></button><button data-v="teal" style="--sw:#0a9396" aria-label="teal"></button>
+          <button data-v="green" style="--sw:#2e9e5b" aria-label="green"></button><button data-v="violet" style="--sw:#7c4dff" aria-label="violet"></button>
+          <button data-v="orange" style="--sw:#e8710a" aria-label="orange"></button><button data-v="pink" style="--sw:#d63384" aria-label="pink"></button>
+        </div></div>
+      <div class="row between"><span class="label" data-i18n="set.textSize"></span>
+        <div class="segmented four" data-choice="fontScale" data-num>
+          <button data-v="0.9" style="font-size:13px">A</button><button data-v="1" style="font-size:16px">A</button>
+          <button data-v="1.15" style="font-size:19px">A</button><button data-v="1.3" style="font-size:22px">A</button>
+        </div></div>
+      <div class="row between"><label for="set-night" class="label" data-i18n="set.night"></label><input type="checkbox" id="set-night" data-check="nightMode"></div>
+      <p class="muted small" style="margin:0" data-i18n="set.nightNote"></p>
+    </section>
+    <section class="card">
+      <h3 data-i18n="set.units"></h3>
+      <div class="row between"><span class="label" data-i18n="set.uLen"></span>
+        <div class="segmented" data-choice="uLen"><button data-v="m">m</button><button data-v="ft">ft</button></div></div>
+      <div class="row between"><span class="label" data-i18n="set.uSpeed"></span>
+        <div class="segmented three" data-choice="uSpeed"><button data-v="kn" data-i18n="u.kn"></button><button data-v="kmh">km/h</button><button data-v="ms">m/s</button></div></div>
+      <div class="row between"><span class="label" data-i18n="set.uDist"></span>
+        <div class="segmented" data-choice="uDist"><button data-v="nm" data-i18n="u.nm"></button><button data-v="km">km</button></div></div>
+      <div class="row between"><span class="label" data-i18n="set.coord"></span>
+        <div class="segmented three" data-choice="coordFmt"><button data-v="dm">D°M.m′</button><button data-v="dms">D°M′S″</button><button data-v="dd">D.d°</button></div></div>
+    </section>
+    <section class="card">
+      <h3 data-i18n="set.headingSec"></h3>
+      <div class="row between"><span class="label" data-i18n="set.headRef"></span>
+        <div class="segmented" data-choice="headingRef"><button data-v="mag" data-i18n="ref.magS"></button><button data-v="true" data-i18n="ref.trueS"></button></div></div>
+      <div class="row between"><span class="label" data-i18n="set.decl"></span>
+        <div class="stepper" data-setting="declination" data-step="0.5" data-min="-30" data-max="30" data-unit="°"></div></div>
+      <p class="muted small" style="margin:0" data-i18n="set.declNote"></p>
+    </section>
+    <section class="card">
+      <h3 data-i18n="set.alarm"></h3>
+      <div class="row between"><label for="set-warning-on" class="label" data-i18n="set.warnOn"></label><input type="checkbox" id="set-warning-on" data-check="warningEnabled"></div>
+      <div class="row between"><span class="label" data-i18n="set.warnPct"></span>
+        <div class="stepper" data-setting="warningPercent" data-step="5" data-min="50" data-max="95" data-unit="%"></div></div>
+      <div class="row between"><span class="label" data-i18n="set.snooze"></span>
+        <div class="stepper" data-setting="snoozeSeconds" data-step="30" data-min="30" data-max="600" data-unit="s"></div></div>
+      <div class="row between"><span class="label" data-i18n="set.sound"></span>
+        <div class="segmented three" data-choice="alarmTone"><button data-v="siren" data-i18n="snd.siren"></button><button data-v="beeps" data-i18n="snd.beeps"></button><button data-v="horn" data-i18n="snd.horn"></button></div></div>
+      <div class="row between"><label for="set-vibrate" class="label" data-i18n="set.vibrate"></label><input type="checkbox" id="set-vibrate" data-check="vibrate"></div>
+      <button class="btn" id="btn-test-alarm" data-i18n="set.test"></button>
+    </section>
+    <section class="card">
+      <h3 data-i18n="set.gps"></h3>
+      <div class="row between"><span class="label" data-i18n="set.maxAcc"></span>
         <div class="stepper" data-setting="maxAccuracy" data-step="5" data-min="10" data-max="100" data-unit="m"></div></div>
-      <div class="row between"><span class="label">Alarme si pas de position pendant</span>
+      <div class="row between"><span class="label" data-i18n="set.fixLoss"></span>
         <div class="stepper" data-setting="fixLossTimeout" data-step="15" data-min="30" data-max="600" data-unit="s"></div></div>
-      <div class="row between"><span class="label">Positions hors cercle avant alarme</span>
+      <div class="row between"><span class="label" data-i18n="set.consec"></span>
         <div class="stepper" data-setting="consecutive" data-step="1" data-min="1" data-max="5" data-unit=""></div></div>
-      <div class="row between"><span class="label">Distance téléphone → étrave</span>
+      <div class="row between"><span class="label" data-i18n="set.bowFwd"></span>
         <div class="stepper" data-setting="bowForward" data-step="0.5" data-min="0" data-max="30" data-unit="m"></div></div>
     </section>
     <section class="card">
-      <h3>Affichage</h3>
-      <div class="row between"><label for="set-night" class="label">Mode nuit (rouge)</label><input type="checkbox" id="set-night"></div>
+      <h3 data-i18n="set.map"></h3>
+      <div class="row between"><label for="set-map" class="label" data-i18n="set.mapLayer"></label>
+        <select id="set-map">
+          <option value="none" data-i18n="map.none"></option>
+          <option value="osm" data-i18n="map.osm"></option>
+          <option value="sat" data-i18n="map.sat"></option>
+        </select></div>
+      <div class="row between"><label for="set-seamarks" class="label" data-i18n="set.seamarks"></label><input type="checkbox" id="set-seamarks" data-check="seamarks"></div>
+      <p class="muted small" style="margin:0" data-i18n="set.mapNote"></p>
     </section>
     <section class="card">
-      <h3>Carte</h3>
-      <div class="row between"><label for="set-map" class="label">Fond de carte</label>
-        <select id="set-map">
-          <option value="none">Aucun (radar seul)</option>
-          <option value="osm">Plan (OpenStreetMap)</option>
-          <option value="sat">Satellite (Esri)</option>
-        </select></div>
-      <div class="row between"><label for="set-seamarks" class="label">Balisage marin (OpenSeaMap)</label><input type="checkbox" id="set-seamarks"></div>
-      <p class="muted small" style="margin:0">Les cartes se chargent avec le réseau. Les zones déjà affichées sont gardées en cache et restent visibles hors ligne : ouvrez la carte de votre mouillage au port, avant de partir. La surveillance ne dépend pas de la carte.</p>
+      <h3 data-i18n="set.data"></h3>
+      <div class="row gap">
+        <button class="btn" id="data-export" style="flex:1" data-i18n="data.export"></button>
+        <button class="btn" id="data-import" style="flex:1" data-i18n="data.import"></button>
+      </div>
+      <input type="file" id="data-file" accept=".json,application/json" class="hidden">
+      <p class="muted small" style="margin:0" data-i18n="data.note"></p>
+      <button class="btn danger-outline" id="data-reset" data-i18n="data.reset"></button>
     </section>
     <section class="card muted small">
-      <p>AnchorWatch Web — version <span id="app-version"></span>. Données stockées uniquement sur cet appareil.</p>
-      <button class="text-btn small" id="btn-disclaimer">Précautions d'usage</button>
+      <p id="about"></p>
+      <button class="text-btn small" id="btn-disclaimer" data-i18n="set.disclaimer"></button>
     </section>
   </main>
 
   <!-- ═════ Alarme ═════ -->
   <div id="alarm" class="alarm hidden" role="alertdialog" aria-labelledby="alarm-title">
     <div class="alarm-bell">🔔</div>
-    <h2 id="alarm-title">ALARME</h2>
+    <h2 id="alarm-title" data-i18n="al.title"></h2>
     <p id="alarm-detail"></p>
     <div class="row center gap-lg">
-      <div class="stat big"><span>Distance</span><b id="al-distance">—</b></div>
-      <div class="stat big"><span>Rayon</span><b id="al-radius">—</b></div>
+      <div class="stat big"><span data-i18n="st.distance"></span><b id="al-distance">—</b></div>
+      <div class="stat big"><span data-i18n="st.radius"></span><b id="al-radius">—</b></div>
     </div>
     <p id="alarm-snooze" class="small"></p>
-    <button class="big-btn light" id="btn-ack">Acquitter / sourdine</button>
-    <button class="big-btn outline-light" id="btn-alarm-raise">Relever l'ancre</button>
+    <button class="big-btn light" id="btn-ack" data-i18n="al.ack"></button>
+    <button class="big-btn outline-light" id="btn-alarm-raise" data-i18n="al.raise"></button>
   </div>
 
   <!-- ═════ Précautions ═════ -->
   <div id="disclaimer" class="modal hidden" role="dialog" aria-labelledby="disc-title">
     <div class="modal-box">
-      <h2 id="disc-title">⚠️ Précautions</h2>
+      <h2 id="disc-title" data-i18n="disc.title"></h2>
       <ul>
-        <li>AnchorWatch est une <b>aide</b> : elle ne remplace ni la veille, ni un bon mouillage, ni le jugement du chef de bord.</li>
-        <li>Version web : iOS <b>arrête le GPS si l'écran s'éteint ou si vous changez d'app</b>. Laissez l'app ouverte, écran allumé, iPhone branché.</li>
-        <li>Réglez le volume au maximum et testez l'alarme avant chaque nuit, mode silencieux activé et désactivé.</li>
-        <li>Le GPS d'un téléphone peut se tromper de 5 à 30 m : choisissez un rayon avec de la marge.</li>
+        <li data-i18n-html="disc.1"></li>
+        <li data-i18n-html="disc.2"></li>
+        <li data-i18n-html="disc.3"></li>
+        <li data-i18n-html="disc.4"></li>
       </ul>
-      <button class="big-btn primary" id="btn-accept">J'ai compris</button>
+      <div class="row between"><label for="disc-lang" class="label">🌐</label><select id="disc-lang"></select></div>
+      <button class="big-btn primary" id="btn-accept" data-i18n="disc.ok"></button>
     </div>
   </div>
 
-  <nav id="tabbar" class="tabbar" aria-label="Onglets">
-    <button data-tab="anchor"><span aria-hidden="true">⚓</span>Mouillage</button>
-    <button data-tab="nav"><span aria-hidden="true">⛵</span>Navigation</button>
-    <button data-tab="memo"><span aria-hidden="true">📖</span>Mémo</button>
+  <nav id="tabbar" class="tabbar" data-i18n-aria="tabs">
+    <button data-tab="anchor"><span aria-hidden="true">⚓</span><em data-i18n="tab.anchor"></em></button>
+    <button data-tab="nav"><span aria-hidden="true">⛵</span><em data-i18n="tab.nav"></em></button>
+    <button data-tab="memo"><span aria-hidden="true">📖</span><em data-i18n="tab.memo"></em></button>
   </nav>
 
   <div id="toast" class="toast hidden" role="status"></div>

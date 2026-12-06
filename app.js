@@ -1,8 +1,9 @@
 // AnchorWatch Web — interface, GPS, alarme sonore, persistance.
 import * as G from './core.js';
 import { MEMO } from './memo.js';
+import { t, tn, i18n, LANGS, loadLang, detectLang, applyI18n } from './i18n.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -10,7 +11,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { toast('Mémoire pleine : supprimez d’anciens mouillages du journal.'); return false; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { toast(t('storage.full')); return false; } },
   del(k) { localStorage.removeItem(k); },
 };
 
@@ -23,13 +24,37 @@ const DEFAULT_SETTINGS = {
   mapLayer: 'osm', seamarks: true, compassGranted: false,
   heelOffset: 0, avgWindow: 5,
   logbookOn: false, logbookInterval: 30,
+  // Réglages ajoutés en 1.5
+  lang: 'auto', startTab: 'anchor', keepAwake: false,
+  theme: 'dark', color: 'blue', fontScale: 1,
+  uLen: 'm', uSpeed: 'kn', uDist: 'nm', coordFmt: 'dm',
+  headingRef: 'mag', declination: 0,
+  alarmTone: 'siren', vibrate: true,
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
 
-// ───────────────────────────── Formatage ─────────────────────────────
+// ───────────────────────────── Formatage (unités au choix) ─────────────────────────────
 
-const fmtM = (v) => (v == null || !Number.isFinite(v) ? '—' : `${v < 10 ? v.toFixed(1) : Math.round(v)} m`);
+const FT = 3.28084;
+const lenK = () => (settings.uLen === 'ft' ? FT : 1);
+const lenU = () => (settings.uLen === 'ft' ? 'ft' : 'm');
+/** Longueur en mètres → texte dans l'unité choisie. */
+const fmtM = (v) => {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const x = v * lenK();
+  return `${x < 10 ? x.toFixed(1) : Math.round(x)} ${lenU()}`;
+};
+const fmtAcc = (v) => `±${Math.round(v * lenK())} ${lenU()}`;
+/** Vitesse en m/s. */
+const SPEED = { kn: [1.943844, () => t('u.kn')], kmh: [3.6, () => 'km/h'], ms: [1, () => 'm/s'] };
+const speedU = () => SPEED[settings.uSpeed][1]();
+const fmtSpeed = (ms) => (ms == null ? '—' : `${(ms * SPEED[settings.uSpeed][0]).toFixed(1)} ${speedU()}`);
+/** Distance parcourue en mètres. */
+const distU = () => (settings.uDist === 'km' ? 'km' : t('u.nm'));
+const distV = (m) => m / (settings.uDist === 'km' ? 1000 : 1852);
+const fmtDist = (m) => { const v = distV(m); return `${v < 10 ? v.toFixed(2) : v.toFixed(1)} ${distU()}`; };
+
 const fmtDur = (s) => {
   if (s == null || !Number.isFinite(s)) return '—';
   s = Math.max(0, Math.round(s));
@@ -39,14 +64,21 @@ const fmtDur = (s) => {
 };
 const fmtCoord = (c) => {
   if (!c) return '—';
-  const f = (v, p, n) => {
+  const [N, S, E, W] = t('hemi').split(',');
+  const f = (v, p, n, w) => {
+    const h = v >= 0 ? p : n, a = Math.abs(v);
+    if (settings.coordFmt === 'dd') return `${a.toFixed(5)}°${h}`;
+    if (settings.coordFmt === 'dms') {
+      const ts = Math.round(a * 36000), d = Math.floor(ts / 36000), m = Math.floor((ts % 36000) / 600), s = (ts % 600) / 10;
+      return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${h}`;
+    }
     // Arrondi sur les millièmes de minute d'abord : évite « 46°60.000′ » pour 47°.
-    const t = Math.round(Math.abs(v) * 60000), d = Math.floor(t / 60000);
-    return `${d}°${String(((t % 60000) / 1000).toFixed(3)).padStart(6, '0')}′${v >= 0 ? p : n}`;
+    const tm = Math.round(a * 60000), d = Math.floor(tm / 60000);
+    return `${String(d).padStart(w, '0')}°${((tm % 60000) / 1000).toFixed(3).padStart(6, '0')}′${h}`;
   };
-  return `${f(c.latitude, 'N', 'S')} ${f(c.longitude, 'E', 'O')}`;
+  return `${f(c.latitude, N, S, 2)} ${f(c.longitude, E, W, 3)}`;
 };
-const fmtDate = (t) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const fmtDate = (ts) => new Date(ts).toLocaleString(i18n.locale, { dateStyle: 'short', timeStyle: 'short' });
 
 let toastTimer;
 function toast(msg, ms = 3500) {
@@ -68,20 +100,39 @@ function wavURL(seconds, fn, sr = 22050) {
 const square = (f, t) => (Math.sin(2 * Math.PI * f * t) >= 0 ? 1 : -1);
 const env = (t, len, a = 0.004) => Math.min(1, t / a, (len - t) / a);
 
+// Sons d'alarme (2 s, en boucle), générés à la volée : rien à télécharger.
+const TONES = {
+  // Sirène deux tons (960 / 770 Hz). Onde carrée adoucie : très audible.
+  siren: (x) => { const ph = x % 1, f = ph < 0.5 ? 960 : 770, tt = ph % 0.5;
+    return 0.9 * env(tt, 0.5) * (0.7 * square(f, x) + 0.3 * Math.sin(2 * Math.PI * f * 2 * x)); },
+  // Bips rapides aigus, par groupes de 4.
+  beeps: (x) => { const ph = x % 1, k = Math.floor(ph / 0.125), tt = ph - k * 0.125;
+    return k < 6 && k % 2 === 0 ? 0.9 * env(tt, 0.125) * square(2400, x) * 0.8 + 0.1 * Math.sin(2 * Math.PI * 4800 * x) : 0; },
+  // Corne de brume : accord grave et puissant, 1,5 s puis silence.
+  horn: (x) => { if (x >= 1.5) return 0;
+    return 0.9 * env(x, 1.5, 0.03) * (0.5 * square(370, x) + 0.3 * square(466, x) + 0.2 * Math.sin(2 * Math.PI * 740 * x)); },
+};
+
 const sound = {
   ready: false,
   els: {},
+  tone: null,
   init() {
-    if (this.els.alarm) return;
-    // Sirène deux tons (960 / 770 Hz), 2 s, en boucle. Onde carrée adoucie : très audible.
-    const siren = wavURL(2, (t) => { const ph = t % 1, f = ph < 0.5 ? 960 : 770, tt = ph % 0.5;
-      return 0.9 * env(tt, 0.5) * (0.7 * square(f, t) + 0.3 * Math.sin(2 * Math.PI * f * 2 * t)); });
-    const beep = wavURL(0.9, (t) => { const k = Math.floor(t / 0.3), tt = t - k * 0.3;
-      return tt < 0.15 ? 0.8 * env(tt, 0.15) * Math.sin(2 * Math.PI * 1320 * t) : 0; });
-    const silence = wavURL(1, () => 0);
-    for (const [k, src, loop] of [['alarm', siren, true], ['beep', beep, false], ['keep', silence, true]]) {
-      const a = new Audio(src); a.loop = loop; a.preload = 'auto'; a.setAttribute('playsinline', ''); this.els[k] = a;
+    if (this.els.alarm && this.tone === settings.alarmTone) return;
+    if (!this.els.beep) {
+      const beep = wavURL(0.9, (x) => { const k = Math.floor(x / 0.3), tt = x - k * 0.3;
+        return tt < 0.15 ? 0.8 * env(tt, 0.15) * Math.sin(2 * Math.PI * 1320 * x) : 0; });
+      const silence = wavURL(1, () => 0);
+      for (const [k, src, loop] of [['beep', beep, false], ['keep', silence, true]]) {
+        const a = new Audio(src); a.loop = loop; a.preload = 'auto'; a.setAttribute('playsinline', ''); this.els[k] = a;
+      }
     }
+    // Son d'alarme choisi dans les réglages (recréé s'il change).
+    const old = this.els.alarm;
+    if (old) { old.pause(); URL.revokeObjectURL(old.src); this.ready = false; }
+    this.tone = settings.alarmTone in TONES ? settings.alarmTone : 'siren';
+    const a = new Audio(wavURL(2, TONES[this.tone])); a.loop = true; a.preload = 'auto'; a.setAttribute('playsinline', '');
+    this.els.alarm = a;
   },
   /** À appeler depuis un geste (toucher) : iOS n'autorise le son qu'après une interaction. */
   async unlock() {
@@ -110,7 +161,7 @@ const sound = {
 
 let vibrateTimer = null;
 function startVibration() {
-  if (!navigator.vibrate || vibrateTimer) return;
+  if (!navigator.vibrate || vibrateTimer || !settings.vibrate) return;
   const buzz = () => navigator.vibrate([600, 300, 600, 300]);
   buzz(); vibrateTimer = setInterval(buzz, 1800);
 }
@@ -128,18 +179,17 @@ async function requestWakeLock() {
   } catch { showWakeWarning(true); }
 }
 function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = null; }
-function showWakeWarning(on) {
-  const el = $('#wake-warning');
-  el.innerHTML = 'Impossible d’empêcher la mise en veille automatiquement : réglez <b>Réglages › Luminosité et affichage › Verrouillage automatique › Jamais</b> pendant le mouillage.';
-  el.classList.toggle('hidden', !on);
-}
+function showWakeWarning(on) { $('#wake-warning').classList.toggle('hidden', !on); }
+/** Écran allumé : surveillance, carnet, onglet Navigation, ou réglage « toujours ». */
+const wantWake = () => watch.active || settings.logbookOn || settings.keepAwake || screen === 'nav';
+function updateWakeLock() { if (wantWake()) { if (!wakeLock) requestWakeLock(); } else releaseWakeLock(); }
 
 // ───────────────────────────── GPS ─────────────────────────────
 
 const gps = { watchId: null, last: null, recent: [], error: null, heading: null };
 
 function startGPS() {
-  if (!('geolocation' in navigator)) { gps.error = 'Ce navigateur ne fournit pas la localisation.'; renderGPS(); return; }
+  if (!('geolocation' in navigator)) { gps.error = 'gps.noGeo'; renderGPS(); return; }
   if (gps.watchId != null) return;
   gps.watchId = navigator.geolocation.watchPosition(onPosition, onPositionError,
     { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
@@ -169,11 +219,10 @@ function onPosition(pos) {
 }
 
 function onPositionError(err) {
-  gps.error = err.code === 1
-    ? 'Localisation refusée. Réglages › Confidentialité › Service de localisation › Safari (ou AnchorWatch) › « Lorsque l’app est active » + Position exacte.'
-    : err.code === 3 ? 'Pas de réponse du GPS (délai dépassé)…' : 'Position indisponible.';
+  // Clé de traduction (le texte suit la langue choisie).
+  gps.error = err.code === 1 ? 'gps.denied' : err.code === 3 ? 'gps.timeout' : 'gps.none';
   renderGPS();
-  if (err.code === 1 && watch.active) toast('Localisation refusée : la surveillance ne peut pas fonctionner.');
+  if (err.code === 1 && watch.active) toast(t('gps.deniedWatch'));
 }
 
 /** Position moyenne des fix précis des 5 dernières secondes, pondérée par 1/précision². */
@@ -189,12 +238,12 @@ function bestRecentPosition() {
 
 function renderGPS() {
   const st = $('#gps-status'), det = $('#gps-detail');
-  if (gps.error && !gps.last) { st.textContent = 'Indisponible'; st.className = 'pill bad'; det.textContent = gps.error; return; }
-  if (!gps.last) { st.textContent = 'Recherche…'; st.className = 'pill'; return; }
+  if (gps.error && !gps.last) { st.textContent = t('gps.unavail'); st.className = 'pill bad'; det.textContent = t(gps.error); return; }
+  if (!gps.last) { st.textContent = t('gps.searching'); st.className = 'pill'; det.textContent = t('gps.allow'); return; }
   const acc = gps.last.accuracy, age = (Date.now() - gps.last.timestamp) / 1000;
-  st.textContent = `±${Math.round(acc)} m`;
+  st.textContent = fmtAcc(acc);
   st.className = 'pill ' + (age > 15 ? 'bad' : acc <= 10 ? 'ok' : acc <= settings.maxAccuracy ? 'warn' : 'bad');
-  det.textContent = `${fmtCoord(gps.last)} · il y a ${Math.round(age)} s` + (gps.error ? ` · ${gps.error}` : '');
+  det.textContent = `${fmtCoord(gps.last)} · ${t('gps.ago', { s: Math.round(age) })}` + (gps.error ? ` · ${t(gps.error)}` : '');
 }
 
 // ───────────────────────────── Boussole ─────────────────────────────
@@ -234,8 +283,8 @@ async function startCompass(fromGesture) {
       ? DeviceMotionEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
     try {
       if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('refus');
-    } catch { compass.denied = true; renderCompass(); toast('Boussole non autorisée.'); return false; }
-    if (await motionAsk !== 'granted') toast('Capteur de mouvement refusé : la gîte ne sera pas mesurée.');
+    } catch { compass.denied = true; renderCompass(); toast(t('compass.notAllowed')); return false; }
+    if (await motionAsk !== 'granted') toast(t('motion.denied'));
     settings.compassGranted = true; saveSettings();
   }
   if (typeof DeviceOrientationEvent === 'undefined') return false;
@@ -250,11 +299,17 @@ async function startCompass(fromGesture) {
 async function compassHeadingNow() {
   if (!(await startCompass(true))) return null;
   for (let t = 0; t < 30 && !compass.fresh; t++) await new Promise((r) => setTimeout(r, 100));
-  return compass.fresh ? Math.round(compass.heading) % 360 : null;
+  return compass.fresh ? Math.round(shownHeading()) % 360 : null;
 }
 
-const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-const cardinal = (h) => CARDINALS[Math.round(h / 45) % 8];
+// Cap vrai = cap magnétique + déclinaison (Est positive). Le cap affiché suit le réglage.
+const trueHeading = () => (compass.heading + settings.declination + 360) % 360;
+const shownHeading = () => (settings.headingRef === 'true' ? trueHeading() : compass.heading);
+const refLabel = () => t(settings.headingRef === 'true' ? 'ref.true' : 'ref.mag');
+/** Cap affiché (saisi ou boussole) → cap vrai, pour la géométrie. */
+const toTrue = (h) => (settings.headingRef === 'true' ? h : (h + settings.declination + 360) % 360);
+
+const cardinal = (h) => t('card8').split(',')[Math.round(h / 45) % 8];
 const fmtHeading = (h) => `${String(Math.round(h) % 360).padStart(3, '0')}° ${cardinal(h)}`;
 
 function drawRose(canvas, heading) {
@@ -273,12 +328,13 @@ function drawRose(canvas, heading) {
     ctx.beginPath(); ctx.moveTo(r0 * Math.sin(a), -r0 * Math.cos(a)); ctx.lineTo(R * Math.sin(a), -R * Math.cos(a)); ctx.stroke();
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const [d, t] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'O'], [30, '30'], [60, '60'], [120, '120'], [150, '150'], [210, '210'], [240, '240'], [300, '300'], [330, '330']]) {
+  const c8 = t('card8').split(',');
+  for (const [d, label] of [[0, c8[0]], [90, c8[2]], [180, c8[4]], [270, c8[6]], [30, '30'], [60, '60'], [120, '120'], [150, '150'], [210, '210'], [240, '240'], [300, '300'], [330, '330']]) {
     const a = (d * Math.PI) / 180, rr = R - 30 * dpr;
-    const big = t.length === 1;
+    const big = d % 90 === 0;
     ctx.font = `${big ? 700 : 500} ${(big ? 18 : 11) * dpr}px -apple-system, sans-serif`;
     ctx.fillStyle = d === 0 ? col('--danger') : big ? col('--text') : col('--muted');
-    ctx.save(); ctx.translate(rr * Math.sin(a), -rr * Math.cos(a)); ctx.rotate(a); ctx.fillText(t, 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(rr * Math.sin(a), -rr * Math.cos(a)); ctx.rotate(a); ctx.fillText(label, 0, 0); ctx.restore();
   }
   // Aiguille nord (rouge) / sud
   const n = R - 48 * dpr;
@@ -295,16 +351,15 @@ function renderCompass() {
   btn.classList.toggle('hidden', compass.active || !compass.needsPermission);
   $('#nv-sensors-on').classList.toggle('hidden', compass.active || !compass.needsPermission);
   if (compass.fresh) {
-    val.textContent = fmtHeading(compass.heading); val.className = 'pill ok';
+    val.textContent = fmtHeading(shownHeading()); val.className = 'pill ok';
   } else {
     val.className = 'pill';
-    val.textContent = compass.denied ? 'Refusée' : compass.active && Date.now() - compass.startedAt > 3000 ? 'Indisponible' : '—';
+    val.textContent = compass.denied ? t('compass.denied') : compass.active && Date.now() - compass.startedAt > 3000 ? t('compass.unavail') : '—';
   }
-  if (compass.active && !compass.fresh && Date.now() - compass.startedAt > 3000) {
-    note.textContent = 'Aucune boussole détectée sur cet appareil.';
-  }
-  if (screen === 'home') drawRose($('#compass-rose'), compass.fresh ? compass.heading : null);
-  if (screen === 'watch') $('#st-heading').textContent = compass.fresh ? fmtHeading(compass.heading) : '—';
+  note.textContent = compass.active && !compass.fresh && Date.now() - compass.startedAt > 3000
+    ? t('compass.none') : t('compass.note', { ref: refLabel() });
+  if (screen === 'home') drawRose($('#compass-rose'), compass.fresh ? shownHeading() : null);
+  if (screen === 'watch') $('#st-heading').textContent = compass.fresh ? fmtHeading(shownHeading()) : '—';
 }
 
 // Rafraîchissement groupé (boussole, tuiles de carte) : au plus une fois par image.
@@ -404,8 +459,8 @@ function onMotion(e) {
   if (screen === 'nav') requestRender();
 }
 const heelFresh = () => nav.heel != null && Date.now() - nav.heelSeenAt < 3000;
-const fmtHeel = (h) => (Math.round(Math.abs(h)) === 0 ? '0°' : `${Math.round(Math.abs(h))}° ${h > 0 ? 'Td' : 'Bd'}`);
-const fmtKn = (v) => (v == null ? '—' : `${(v * KN).toFixed(1)} nd`);
+const fmtHeel = (h) => (Math.round(Math.abs(h)) === 0 ? '0°' : `${Math.round(Math.abs(h))}° ${t(h > 0 ? 'stbd' : 'port')}`);
+const fmtKn = fmtSpeed;
 const fmtDeg = (v) => (v == null ? '—' : `${String(Math.round(v) % 360).padStart(3, '0')}°`);
 
 function drawHeelGauge(canvas, heel) {
@@ -431,8 +486,8 @@ function drawHeelGauge(canvas, heel) {
     }
   }
   ctx.font = `700 ${14 * dpr}px -apple-system, sans-serif`;
-  ctx.fillStyle = col('--danger'); ctx.fillText('Bd', cx - R * 0.82, cy - R * 0.28);
-  ctx.fillStyle = col('--ok'); ctx.fillText('Td', cx + R * 0.82, cy - R * 0.28);
+  ctx.fillStyle = col('--danger'); ctx.fillText(t('port'), cx - R * 0.82, cy - R * 0.28);
+  ctx.fillStyle = col('--ok'); ctx.fillText(t('stbd'), cx + R * 0.82, cy - R * 0.28);
   // Valeur au centre de l'arc
   const ok = heel != null;
   ctx.fillStyle = ok ? col('--text') : col('--muted'); ctx.font = `800 ${30 * dpr}px -apple-system, sans-serif`;
@@ -453,15 +508,16 @@ function renderNav() {
   const stale = !nav.last || Date.now() - nav.last.timestamp > 15000;
   $('#nv-sog').textContent = stale ? '—' : fmtKn(nav.sog);
   $('#nv-cog').textContent = stale ? '—' : fmtDeg(nav.cog);
-  $('#nv-heading').textContent = compass.fresh ? fmtDeg(compass.heading) : '—';
+  $('#nv-heading').textContent = compass.fresh ? fmtDeg(shownHeading()) : '—';
+  $('#nv-ref').textContent = `(${refLabel()})`;
   const avg = navAverages();
   $('#nv-avg-win').textContent = `(${settings.avgWindow} min)`;
   $('#nv-cog-avg').textContent = fmtDeg(avg.cog);
   $('#nv-sog-avg').textContent = fmtKn(avg.sog);
   $('#nv-sog-max').textContent = nav.trip.maxSog ? fmtKn(nav.trip.maxSog) : '—';
-  const nm = nav.trip.distance / NM;
-  $('#nv-trip').textContent = `${nm < 10 ? nm.toFixed(2) : nm.toFixed(1)} NM`;
-  $('#nv-trip-since').textContent = `depuis le ${fmtDate(nav.trip.since)}`;
+  $('#nv-trip').textContent = fmtDist(nav.trip.distance);
+  $('#nv-trip-since').textContent = t('nv.since', { d: fmtDate(nav.trip.since) });
+  $('#avg-note').textContent = t('avg.note', { ref: refLabel() });
   for (const b of $$('#nv-window button')) b.classList.toggle('on', +b.dataset.win === settings.avgWindow);
   const h = heelFresh() ? nav.heel - settings.heelOffset : null;
   drawHeelGauge($('#heel-gauge'), h);
@@ -472,14 +528,21 @@ function renderNav() {
 
 // ───────────────────────────── Mémo ─────────────────────────────
 
-function openMemo(i) {
+let memoIndex = null;
+function renderMemoGrid() {
+  $('#memo-grid').innerHTML = MEMO.map((p, i) => `<button class="memo-tile" data-memo="${i}">
+    <span class="ic" aria-hidden="true">${p.icon}</span><b>${p.title}</b><span>${p.sub}</span></button>`).join('');
+}
+function openMemo(i, renderOnly = false) {
   const p = MEMO[i];
+  const same = renderOnly || (screen === 'memo-page' && memoIndex === i);
+  memoIndex = i;
   $('#memo-title').textContent = p.title;
   $('#memo-body').innerHTML = p.html();
   const prev = MEMO[i - 1], next = MEMO[i + 1];
   Object.assign($('#memo-prev'), { textContent: prev ? `‹ ${prev.title}` : '' }).dataset.i = i - 1;
   Object.assign($('#memo-next'), { textContent: next ? `${next.title} ›` : '' }).dataset.i = i + 1;
-  go('memo-page', false);
+  if (!same) go('memo-page', false); // même fiche (changement de langue) : on garde la position de lecture
 }
 
 // ───────────────────────────── Carnet de bord ─────────────────────────────
@@ -487,8 +550,9 @@ function openMemo(i) {
 // que si elle est ouverte : un créneau manqué (app masquée) est rattrapé à la réouverture et marqué.
 
 const logbook = { entries: store.get('aw.logbook', []), nextDue: store.get('aw.lbNext', null) };
-const LB_KINDS = { start: 'Début du carnet', manual: 'Entrée manuelle', late: 'Créneau manqué (app fermée ou masquée)' };
-const fmtTime = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const lbNote = (e) => (e.kind === 'late' ? `${t('lb.k.late')}, ${t('lb.due', { t: fmtTime(e.due) })}`
+  : e.kind === 'start' || e.kind === 'manual' ? t('lb.k.' + e.kind) : '');
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
 
 function nextSlot(after) {
   const step = settings.logbookInterval * 60000, d = new Date(after);
@@ -503,7 +567,7 @@ function addLogbookEntry(kind, due) {
     t: Date.now(), kind,
     lat: fresh ? +L.latitude.toFixed(6) : null, lon: fresh ? +L.longitude.toFixed(6) : null,
     acc: fresh ? Math.round(L.accuracy) : null,
-    heading: compass.fresh ? Math.round(compass.heading) % 360 : null,
+    heading: compass.fresh ? Math.round(shownHeading()) % 360 : null,
     cog: fresh && nav.cog != null ? Math.round(nav.cog) % 360 : null,
     sog: fresh && nav.sog != null ? +(nav.sog * KN).toFixed(1) : null,
     dist: +(nav.trip.distance / NM).toFixed(2),
@@ -525,7 +589,7 @@ function logbookTick() {
   if (now < logbook.nextDue) return;
   const late = now - logbook.nextDue > 2 * 60000;
   addLogbookEntry(late ? 'late' : 'auto', late ? logbook.nextDue : undefined);
-  if (late) toast(`Carnet : entrée de ${fmtTime(logbook.nextDue)} faite en retard (app masquée).`, 5000);
+  if (late) toast(t('lb.lateToast', { t: fmtTime(logbook.nextDue) }), 5000);
   setNextDue(nextSlot(now));
 }
 
@@ -533,62 +597,70 @@ function renderLogbookCard() {
   $('#lb-on').checked = settings.logbookOn;
   for (const b of $$('#lb-interval button')) b.classList.toggle('on', +b.dataset.min === settings.logbookInterval);
   const n = logbook.entries.length;
+  const c = tn('lb.count', n);
   $('#lb-next').innerHTML = settings.logbookOn
-    ? `Prochaine entrée à <b>${fmtTime(logbook.nextDue ?? nextSlot(Date.now()))}</b> · ${n} entrée${n > 1 ? 's' : ''}. Gardez l'app ouverte, écran allumé.`
-    : `Désactivé · ${n} entrée${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''}.`;
-  $('#lb-open').textContent = `Voir le carnet (${n})`;
+    ? t('lb.next', { t: fmtTime(logbook.nextDue ?? nextSlot(Date.now())), c })
+    : t('lb.off', { c });
+  $('#lb-open').textContent = t('lb.openN', { n });
 }
 
-const fmtVal = (x, unit = '') => (x == null ? '—' : `${unit.includes('nd') ? x.toFixed(1) : x}${unit}`);
+// Le carnet stocke la SOG en nœuds et la distance en milles : conversion à l'affichage.
+const lbSog = (e) => (e.sog == null ? '—' : fmtSpeed(e.sog / KN));
+const lbDist = (e) => (e.dist == null ? '—' : fmtDist(e.dist * NM));
 function renderLogbookList() {
   const el = $('#lb-list'), list = [...logbook.entries].reverse();
-  if (!list.length) { el.innerHTML = '<p class="muted center">Carnet vide. Activez-le dans l’onglet Navigation.</p>'; return; }
+  if (!list.length) { el.innerHTML = `<p class="muted center">${t('lb.empty')}</p>`; return; }
   let day = '', html = '';
   list.forEach((e) => {
-    const d = new Date(e.t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const d = new Date(e.t).toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     if (d !== day) { day = d; html += `<div class="lb-day">${d}</div>`; }
-    const note = e.kind === 'late' ? `${LB_KINDS.late}, prévue à ${fmtTime(e.due)}` : LB_KINDS[e.kind] ?? '';
+    const note = lbNote(e);
     html += `<div class="lb-entry">
       <span class="time">${fmtTime(e.t)}</span>
       <div class="vals small">
-        <span>Cap <b>${e.heading == null ? '—' : fmtDeg(e.heading)}</b></span>
+        <span>${t('lb.heading')} <b>${e.heading == null ? '—' : fmtDeg(e.heading)}</b></span>
         <span>COG <b>${e.cog == null ? '—' : fmtDeg(e.cog)}</b></span>
-        <span>SOG <b>${fmtVal(e.sog, ' nd')}</b></span>
-        <span>Gîte <b>${e.heel == null ? '—' : fmtHeel(e.heel)}</b></span>
-        <span>Parcouru <b>${fmtVal(e.dist, ' NM')}</b></span>
+        <span>SOG <b>${lbSog(e)}</b></span>
+        <span>${t('heel')} <b>${e.heel == null ? '—' : fmtHeel(e.heel)}</b></span>
+        <span>${t('lb.dist')} <b>${lbDist(e)}</b></span>
       </div>
-      <button data-lb-del="${e.t}" aria-label="Supprimer l’entrée">✕</button>
-      <div class="pos small muted mono">${e.lat == null ? 'Pas de position GPS' : `${fmtCoord({ latitude: e.lat, longitude: e.lon })} ±${e.acc} m`}${note ? ` · <i>${note}</i>` : ''}</div>
+      <button data-lb-del="${e.t}" aria-label="${t('lb.delEntry')}">✕</button>
+      <div class="pos small muted mono">${e.lat == null ? t('lb.noPos') : `${fmtCoord({ latitude: e.lat, longitude: e.lon })} ${fmtAcc(e.acc)}`}${note ? ` · <i>${note}</i>` : ''}</div>
     </div>`;
   });
   el.innerHTML = html;
 }
 
-const csvNum = (x) => (x == null ? '' : String(x).replace('.', ',')); // tableur français
+/** Tableur : virgule décimale et « ; » si la langue l'utilise, sinon point et « , ». */
 function exportLogbookCSV() {
-  const head = ['Date', 'Heure', 'Latitude', 'Longitude', 'Position', 'Précision (m)', 'Cap (°)', 'COG (°)', 'SOG (nd)', 'Distance parcourue (NM)', 'Gîte (°, + = tribord)', 'Remarque'];
+  const comma = (1.5).toLocaleString(i18n.locale).includes(',');
+  const num = (x, d) => (x == null ? '' : (d == null ? String(x) : x.toFixed(d)).replace('.', comma ? ',' : '.'));
+  const sk = SPEED[settings.uSpeed][0] / KN, dk = NM / (settings.uDist === 'km' ? 1000 : 1852);
+  const head = [t('csv.date'), t('csv.time'), t('csv.lat'), t('csv.lon'), t('csv.pos'), t('csv.acc', { u: lenU() }),
+    t('csv.heading'), t('csv.cog'), t('csv.sog', { u: speedU() }), t('csv.dist', { u: distU() }), t('csv.heel'), t('csv.note')];
   const rows = logbook.entries.map((e) => [
-    new Date(e.t).toLocaleDateString('fr-FR'), new Date(e.t).toLocaleTimeString('fr-FR'),
-    csvNum(e.lat), csvNum(e.lon), e.lat == null ? '' : fmtCoord({ latitude: e.lat, longitude: e.lon }), e.acc ?? '',
-    e.heading ?? '', e.cog ?? '', csvNum(e.sog), csvNum(e.dist), e.heel ?? '',
-    e.kind === 'late' ? `${LB_KINDS.late}, prévue à ${fmtTime(e.due)}` : LB_KINDS[e.kind] ?? '',
+    new Date(e.t).toLocaleDateString(i18n.locale), new Date(e.t).toLocaleTimeString(i18n.locale),
+    num(e.lat), num(e.lon), e.lat == null ? '' : fmtCoord({ latitude: e.lat, longitude: e.lon }),
+    e.acc == null ? '' : Math.round(e.acc * lenK()),
+    e.heading ?? '', e.cog ?? '', e.sog == null ? '' : num(e.sog * sk, 1), e.dist == null ? '' : num(e.dist * dk, 2), e.heel ?? '',
+    lbNote(e),
   ]);
-  const csv = '﻿' + [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-  shareFile(`carnet-de-bord-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
+  const csv = '﻿' + [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(comma ? ';' : ',')).join('\r\n');
+  shareFile(`${t('lb.file')}-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
 }
 
 const xml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 function exportLogbookGPX() {
   const pts = logbook.entries.filter((e) => e.lat != null);
-  const desc = (e) => `Cap ${fmtVal(e.heading, '°')} · COG ${fmtVal(e.cog, '°')} · SOG ${fmtVal(e.sog, ' nd')} · Gîte ${e.heel == null ? '—' : fmtHeel(e.heel)} · ${fmtVal(e.dist, ' NM')}`;
+  const desc = (e) => `${t('lb.heading')} ${e.heading == null ? '—' : fmtDeg(e.heading)} · COG ${e.cog == null ? '—' : fmtDeg(e.cog)} · SOG ${lbSog(e)} · ${t('heel')} ${e.heel == null ? '—' : fmtHeel(e.heel)} · ${lbDist(e)}`;
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
 ${pts.map((e) => `  <wpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time><name>${xml(fmtTime(e.t))}</name><desc>${xml(desc(e))}</desc></wpt>`).join('\n')}
-  <trk><name>Carnet de bord</name><trkseg>
+  <trk><name>${xml(t('lb.title'))}</name><trkseg>
 ${pts.map((e) => `    <trkpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t).toISOString()}</time></trkpt>`).join('\n')}
   </trkseg></trk>
 </gpx>`;
-  shareFile(`carnet-de-bord-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
+  shareFile(`${t('lb.file')}-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
 }
 
 // ───────────────────────────── Navigation ─────────────────────────────
@@ -605,8 +677,7 @@ function go(name, push = true) {
   document.body.classList.toggle('has-tabbar', !!tab);
   for (const b of $$('#tabbar button')) b.classList.toggle('on', b.dataset.tab === tab);
   // Écran allumé en navigation ; hors surveillance, on le libère en quittant l'onglet.
-  if (name === 'nav') requestWakeLock();
-  else if (!watch.active && !settings.logbookOn) releaseWakeLock();
+  updateWakeLock();
   if (name === 'home') renderCompass();
   if (name === 'nav') renderNav();
   if (name === 'log') renderLog();
@@ -620,14 +691,26 @@ function back() { const prev = navStack.pop() ?? (watch.active ? 'watch' : 'home
 // ───────────────────────────── Steppers ─────────────────────────────
 
 function decimals(step) { return String(step).includes('.') ? String(step).split('.')[1].length : 0; }
+// Pas en pieds correspondant à un pas en mètres.
+const FT_STEP = { 0.1: 0.5, 0.5: 1, 1: 2, 5: 10 };
 function buildStepper(el, get, set) {
-  const step = +el.dataset.step, min = +el.dataset.min, max = +el.dataset.max, unit = el.dataset.unit;
-  el.innerHTML = '<button type="button" aria-label="Moins">−</button><output></output><button type="button" aria-label="Plus">+</button>';
+  const mStep = +el.dataset.step, mMin = +el.dataset.min, mMax = +el.dataset.max;
+  el.innerHTML = `<button type="button" aria-label="${t('minus')}">−</button><output></output><button type="button" aria-label="${t('plus')}">+</button>`;
   const out = el.querySelector('output');
-  const show = () => { out.textContent = `${(+get()).toFixed(decimals(step))}${unit ? ' ' + unit : ''}`; };
+  // Longueurs : la valeur reste stockée en mètres, l'affichage et le pas suivent l'unité choisie.
+  const conv = () => {
+    const ft = el.dataset.unit === 'm' && settings.uLen === 'ft';
+    return ft ? { k: FT, step: FT_STEP[mStep] ?? Math.round(mStep * FT), unit: 'ft' } : { k: 1, step: mStep, unit: el.dataset.unit };
+  };
+  const show = () => {
+    const { k, step, unit } = conv();
+    out.textContent = `${(+get() * k).toFixed(decimals(step))}${unit ? (unit === '°' ? '' : ' ') + unit : ''}`;
+  };
   const change = (dir) => {
-    const v = Math.round((+get() + dir * step) / step) * step;
-    set(Math.min(max, Math.max(min, +v.toFixed(decimals(step))))); show();
+    const { k, step } = conv(), d = decimals(step);
+    const v = Math.round((+get() * k + dir * step) / step) * step;
+    const shown = Math.min(mMax * k, Math.max(mMin * k, +v.toFixed(d)));
+    set(k === 1 ? shown : +(shown / k).toFixed(4)); show();
   };
   const [minus, plus] = el.querySelectorAll('button');
   // Appui long = répétition.
@@ -780,15 +863,15 @@ function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
     ctx.fillText(text, x0 + p, y - 1 * dpr);
   };
 
-  // Grille
-  const step = niceStep(range);
+  // Grille (pas « rond » dans l'unité choisie)
+  const stepU = niceStep(range * lenK()), step = stepU / lenK();
   ctx.strokeStyle = night ? 'rgba(255,60,40,.18)' : attribution ? 'rgba(220,235,250,.22)' : 'rgba(150,180,210,.15)';
   ctx.lineWidth = dpr;
   for (let d = step; d <= range * 1.5; d += step) {
     ctx.beginPath(); ctx.arc(X(aOff.east), Y(aOff.north), d * r.scale, 0, 2 * Math.PI); ctx.stroke();
   }
-  tag(`grille ${step} m`, 8 * dpr, W - 8 * dpr);
-  tag('N ▲', W - 8 * dpr, 20 * dpr, 'right');
+  tag(t('grid', { s: `${+stepU.toPrecision(6)} ${lenU()}` }), 8 * dpr, W - 8 * dpr);
+  tag(`${t('card8').split(',')[0]} ▲`, W - 8 * dpr, 20 * dpr, 'right');
   if (attribution) tag(attribution, W - 8 * dpr, W - 8 * dpr, 'right');
 
   // Cercles d'alarme
@@ -824,8 +907,8 @@ function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
       ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + L * Math.sin(h), by - L * Math.cos(h)); ctx.stroke();
     }
     ctx.fillStyle = night ? col('--text') : '#fff'; ctx.strokeStyle = col('--primary'); ctx.lineWidth = 3 * dpr;
-    if (compass.fresh) { // bateau orienté selon la boussole
-      ctx.save(); ctx.translate(bx, by); ctx.rotate((compass.heading * Math.PI) / 180);
+    if (compass.fresh) { // bateau orienté selon la boussole (cap vrai : la carte est au nord vrai)
+      ctx.save(); ctx.translate(bx, by); ctx.rotate((trueHeading() * Math.PI) / 180);
       ctx.beginPath(); ctx.moveTo(0, -13 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 5 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr); ctx.closePath();
       ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill(); ctx.restore();
     } else {
@@ -861,13 +944,13 @@ function draftRadius() {
 function recomputeDraftAnchor() {
   if (draft.manualAnchor || !draft.devicePos) return;
   draft.anchor = settings.bowForward > 0 && Number.isFinite(draft.heading)
-    ? G.bowPosition(draft.devicePos, draft.heading, settings.bowForward)
+    ? G.bowPosition(draft.devicePos, toTrue(draft.heading), settings.bowForward)
     : { ...draft.devicePos };
 }
 
 function startDrop() {
   const p = bestRecentPosition();
-  if (!p) { toast(gps.error ?? 'Pas encore de position GPS précise. Patientez quelques secondes à l’extérieur.'); return; }
+  if (!p) { toast(t(gps.error ?? 'noFix')); return; }
   sound.unlock(); // geste utilisateur : on en profite pour autoriser le son
   Object.assign(draft, { devicePos: p, manualAnchor: false, heading: null, droppedAt: Date.now() });
   recomputeDraftAnchor();
@@ -880,17 +963,18 @@ function startDrop() {
 function renderDrop() {
   if (screen !== 'drop') return;
   $('#bow-row').classList.toggle('hidden', !(settings.bowForward > 0));
-  $('#bow-dist').textContent = settings.bowForward;
-  $('#drop-pos').textContent = fmtCoord(draft.anchor) + (draft.manualAnchor ? ' (déplacée)' : '');
+  $('#bow-note').textContent = t('drop.bowOff', { d: fmtM(settings.bowForward) });
+  $('#drop-pos').textContent = fmtCoord(draft.anchor) + (draft.manualAnchor ? t('drop.moved') : '');
   for (const b of $$('#radius-mode button')) b.classList.toggle('on', b.dataset.mode === settings.radiusMode);
   $('#computed-fields').classList.toggle('hidden', settings.radiusMode !== 'computed');
   $('#manual-fields').classList.toggle('hidden', settings.radiusMode !== 'manual');
   const { radius, result } = draftRadius();
-  $('#drop-radius').textContent = `${radius} m`;
+  $('#drop-radius').textContent = fmtM(radius);
   if (result) {
-    $('#radius-detail').textContent = `Hauteur davier → fond ${result.verticalHeight.toFixed(1)} m · portée horizontale ${result.horizontalReach.toFixed(1)} m` +
-      (Number.isFinite(result.scopeRatio) ? ` · touage ${result.scopeRatio.toFixed(1)}:1` : '');
-    $('#radius-warnings').innerHTML = result.warnings.map((w) => `<li>${w.message}</li>`).join('');
+    $('#radius-detail').textContent = t('r.detail', { v: fmtM(result.verticalHeight), h: fmtM(result.horizontalReach) }) +
+      (Number.isFinite(result.scopeRatio) ? t('r.scope', { s: result.scopeRatio.toFixed(1) }) : '');
+    $('#radius-warnings').innerHTML = result.warnings.map((w) => `<li>${t('w.' + w.kind, {
+      v: w.value != null ? fmtM(w.value) : '', s: w.value != null ? w.value.toFixed(1) : '' })}</li>`).join('');
   }
   const w = settings.warningEnabled ? radius * settings.warningPercent / 100 : null;
   drawRadar(radarDrop, { anchor: draft.anchor, radius, warnRadius: w, boat: gps.last, editing: true });
@@ -906,6 +990,11 @@ function dropTimeMillis() {
 }
 
 // ───────────────────────────── Surveillance ─────────────────────────────
+
+const reasonTitle = (r) => t('rs.' + r.kind);
+const reasonDetail = (r) => (r.kind === 'dragging' ? t('rd.dragging', { d: fmtM(r.distance), r: fmtM(r.radius) })
+  : r.kind === 'poorAccuracy' ? t('rd.poorAccuracy', { a: fmtAcc(r.accuracy).slice(1), t: fmtDur(r.duration) })
+  : r.kind === 'signalLost' ? t('rd.signalLost', { t: fmtDur(r.duration) }) : '');
 
 const watch = { active: false, session: null, evaluator: null, assessment: null, drift: new G.DriftAnalyzer(), editing: false, tickTimer: null, hiddenAt: null, lastSave: 0 };
 
@@ -935,7 +1024,7 @@ async function arm() {
   watch.evaluator = new G.AnchorAlarmEvaluator(watchConfig(draft.anchor, radius), now);
   watch.drift.reset();
   watch.active = true; watch.editing = false;
-  addEvent(`Ancre mouillée : rayon ${radius} m, chaîne ${settings.rodeLength} m.`);
+  addEvent(t('ev.dropped', { r: fmtM(radius), c: fmtM(settings.rodeLength) }));
   persistActive(true);
   navStack.length = 0;
   go('watch', false);
@@ -946,7 +1035,7 @@ async function arm() {
 function startWatchLoop() {
   clearInterval(watch.tickTimer);
   watch.tickTimer = setInterval(() => { if (watch.active) handleAssessment(watch.evaluator.tick(Date.now())); }, 1000);
-  requestWakeLock();
+  updateWakeLock();
 }
 
 function watchIngest(s) {
@@ -969,18 +1058,18 @@ function handleAssessment(a) {
   s.maxDistance = Math.max(s.maxDistance, a.maxDistance);
   for (const e of a.events) {
     switch (e.type) {
-      case 'enteredWarning': addEvent('Pré-alarme : approche de la limite.', 'warning'); break;
-      case 'leftWarning': addEvent('Retour dans la zone sûre.'); break;
-      case 'alarmTriggered': s.alarmCount += 1; addEvent(`ALARME — ${G.reasonTitle(e.reason)} : ${G.reasonDetail(e.reason)}`, 'alarm'); persistActive(true); break;
-      case 'alarmSnoozed': addEvent('Alarme acquittée (sourdine).'); break;
-      case 'alarmResumed': addEvent(`Alarme reprise — ${G.reasonTitle(e.reason)}.`, 'alarm'); break;
-      case 'alarmCleared': addEvent('Alarme levée.'); break;
-      case 'fixRecovered': addEvent('Signal GPS retrouvé.'); break;
+      case 'enteredWarning': addEvent(t('ev.warn'), 'warning'); break;
+      case 'leftWarning': addEvent(t('ev.back')); break;
+      case 'alarmTriggered': s.alarmCount += 1; addEvent(t('ev.alarm', { t: reasonTitle(e.reason), d: reasonDetail(e.reason) }), 'alarm'); persistActive(true); break;
+      case 'alarmSnoozed': addEvent(t('ev.snoozed')); break;
+      case 'alarmResumed': addEvent(t('ev.resumed', { t: reasonTitle(e.reason) }), 'alarm'); break;
+      case 'alarmCleared': addEvent(t('ev.cleared')); break;
+      case 'fixRecovered': addEvent(t('ev.fix')); break;
     }
   }
   if (a.shouldSoundAlarm) { sound.startAlarm(); startVibration(); }
   else { sound.stopAlarm(); stopVibration(); }
-  if (a.shouldSoundWarning) { sound.beep(); navigator.vibrate?.([200, 100, 200]); }
+  if (a.shouldSoundWarning) { sound.beep(); if (settings.vibrate) navigator.vibrate?.([200, 100, 200]); }
   persistActive(false);
   renderWatch();
   renderAlarm();
@@ -1001,7 +1090,7 @@ function restoreActive() {
   watch.evaluator = G.AnchorAlarmEvaluator.fromJSON(saved.evaluator);
   watch.active = true;
   for (const p of watch.session.track.slice(-40)) if (p.distance != null) watch.drift.add(p.distance, p.timestamp);
-  addEvent('Surveillance reprise après réouverture de l’app.', 'warning');
+  addEvent(t('ev.restored'), 'warning');
   return true;
 }
 
@@ -1010,10 +1099,10 @@ function acknowledge() {
 }
 
 function raiseAnchor() {
-  if (!confirm('Relever l’ancre et arrêter la surveillance ?')) return;
+  if (!confirm(t('raise.confirm'))) return;
   const s = watch.session;
   s.raisedAt = Date.now();
-  addEvent('Ancre relevée.');
+  addEvent(t('ev.raised'));
   // Journal : trace allégée pour tenir dans le stockage local.
   const log = store.get('aw.log', []);
   const step = Math.ceil(s.track.length / 2000) || 1;
@@ -1023,11 +1112,11 @@ function raiseAnchor() {
   store.del('aw.active');
   watch.active = false; watch.session = null; watch.evaluator = null; watch.assessment = null;
   clearInterval(watch.tickTimer);
-  sound.stopAlarm(); stopVibration(); sound.stopKeepAlive(); releaseWakeLock();
+  sound.stopAlarm(); stopVibration(); sound.stopKeepAlive();
   renderAlarm();
   navStack.length = 0;
   go('home', false);
-  toast('Surveillance arrêtée. Le mouillage est dans le journal.');
+  toast(t('raise.done'));
 }
 
 function applyEdit(newAnchor, newRadius) {
@@ -1042,26 +1131,26 @@ function renderWatch() {
   if (screen !== 'watch' || !watch.active) return;
   const a = watch.assessment, s = watch.session, now = Date.now();
   const banner = $('#status-banner');
-  let text = 'En attente du GPS…', cls = '';
-  if (a?.latchedReason) { text = a.snoozedUntil ? `🔕 ${G.reasonTitle(a.latchedReason)} (sourdine)` : `🚨 ${G.reasonTitle(a.latchedReason)}`; cls = 'alarm'; }
-  else if (a?.zone === 'inside') { text = '✅ Au mouillage'; cls = 'inside'; }
-  else if (a?.zone === 'warning') { text = '⚠️ Proche de la limite'; cls = 'warning'; }
-  else if (a?.zone === 'outside') { text = '🚨 Hors du cercle'; cls = 'outside'; }
-  if (watch.editing) { text = '✏️ Modification — ancre déverrouillée'; cls = ''; }
+  let text = t('ws.waiting'), cls = '';
+  if (a?.latchedReason) { text = a.snoozedUntil ? `🔕 ${reasonTitle(a.latchedReason)} ${t('ws.snoozed')}` : `🚨 ${reasonTitle(a.latchedReason)}`; cls = 'alarm'; }
+  else if (a?.zone === 'inside') { text = t('ws.inside'); cls = 'inside'; }
+  else if (a?.zone === 'warning') { text = t('ws.warning'); cls = 'warning'; }
+  else if (a?.zone === 'outside') { text = t('ws.outside'); cls = 'outside'; }
+  if (watch.editing) { text = t('ws.editing'); cls = ''; }
   banner.textContent = text; banner.className = `status-banner ${cls}`;
 
   $('#st-distance').textContent = fmtM(a?.distance);
   $('#st-radius').textContent = fmtM(s.radius);
-  $('#st-accuracy').textContent = a?.lastAccuracy != null ? `±${Math.round(a.lastAccuracy)} m` : '—';
-  $('#st-age').textContent = a?.lastGoodFixDate ? `il y a ${fmtDur((now - a.lastGoodFixDate) / 1000)}` : '—';
+  $('#st-accuracy').textContent = a?.lastAccuracy != null ? fmtAcc(a.lastAccuracy) : '—';
+  $('#st-age').textContent = a?.lastGoodFixDate ? t('ago', { d: fmtDur((now - a.lastGoodFixDate) / 1000) }) : '—';
   $('#st-max').textContent = fmtM(s.maxDistance);
   const v = watch.drift.radialSpeed, eta = watch.drift.timeToCross(s.radius);
-  $('#st-drift').textContent = v == null ? '—' : Math.abs(v) < 0.005 ? 'stable'
-    : `${v > 0 ? '↗' : '↙'} ${(Math.abs(v) * 60).toFixed(1)} m/min${eta != null && eta < 1800 ? ` · limite ~${fmtDur(eta)}` : ''}`;
+  $('#st-drift').textContent = v == null ? '—' : Math.abs(v) < 0.005 ? t('drift.stable')
+    : `${v > 0 ? '↗' : '↙'} ${(Math.abs(v) * 60 * lenK()).toFixed(1)} ${lenU()}/min${eta != null && eta < 1800 ? ` · ${t('drift.limit', { d: fmtDur(eta) })}` : ''}`;
   const L = gps.last;
-  $('#st-sog').textContent = L?.speed != null ? `${(L.speed * 1.943844).toFixed(1)} nd${L.course != null && L.speed > 0.3 ? ` · ${Math.round(L.course)}°` : ''}` : '—';
+  $('#st-sog').textContent = L?.speed != null ? `${fmtSpeed(L.speed)}${L.course != null && L.speed > 0.3 ? ` · ${Math.round(L.course)}°` : ''}` : '—';
   $('#st-elapsed').textContent = fmtDur((now - s.droppedAt) / 1000);
-  $('#st-heading').textContent = compass.fresh ? fmtHeading(compass.heading) : compass.active ? '—' : 'touchez ici pour activer';
+  $('#st-heading').textContent = compass.fresh ? fmtHeading(shownHeading()) : compass.active ? '—' : t('tapActivate');
   drawWatchRadar();
 }
 
@@ -1077,14 +1166,14 @@ function renderAlarm() {
   el.classList.toggle('hidden', !show);
   if (!show) return;
   el.classList.toggle('snoozed', !!a.snoozedUntil);
-  $('#alarm-title').textContent = G.reasonTitle(a.latchedReason);
-  $('#alarm-detail').textContent = G.reasonDetail(a.latchedReason);
+  $('#alarm-title').textContent = reasonTitle(a.latchedReason);
+  $('#alarm-detail').textContent = reasonDetail(a.latchedReason);
   $('#al-distance').textContent = fmtM(a.distance);
   $('#al-radius').textContent = fmtM(watch.session.radius);
   $('#alarm-snooze').textContent = a.snoozedUntil
-    ? `Sourdine encore ${fmtDur((a.snoozedUntil - Date.now()) / 1000)} — l’alarme reprendra si le problème persiste.`
-    : !sound.ready ? 'Touchez l’écran si vous n’entendez pas la sirène.' : '';
-  $('#btn-ack').textContent = a.snoozedUntil ? 'Sourdine active' : a.activeCondition ? `Sourdine ${fmtDur(settings.snoozeSeconds)}` : 'Acquitter';
+    ? t('al.snoozeLeft', { d: fmtDur((a.snoozedUntil - Date.now()) / 1000) })
+    : !sound.ready ? t('al.tap') : '';
+  $('#btn-ack').textContent = a.snoozedUntil ? t('al.snoozeOn') : a.activeCondition ? t('al.snoozeFor', { d: fmtDur(settings.snoozeSeconds) }) : t('al.ackOnly');
 }
 
 // ───────────────────────────── Journal et export ─────────────────────────────
@@ -1104,27 +1193,29 @@ function exportSession(session, fmt) {
     gpx: [G.exportGPX, 'application/gpx+xml'], csv: [G.exportCSV, 'text/csv'], json: [G.exportJSON, 'application/json'],
   };
   const [fn, mime] = map[fmt];
-  shareFile(G.suggestedFileName(session, fmt), fn(session), mime);
+  const labels = { anchorage: t('gpx.anchorage'), anchor: t('gpx.anchor'), swing: t('gpx.swing'),
+    desc: t('gpx.desc', { r: fmtM(session.radius), c: session.rodeLength == null ? '?' : fmtM(session.rodeLength) }) };
+  shareFile(G.suggestedFileName(session, fmt), fn(session, labels), mime);
 }
 
 function chooseExport(session) {
-  const f = prompt('Format d’export : gpx, csv ou json', 'gpx');
+  const f = prompt(t('exp.prompt'), 'gpx');
   if (!f) return;
   const k = f.trim().toLowerCase();
-  if (!['gpx', 'csv', 'json'].includes(k)) { toast('Format inconnu.'); return; }
+  if (!['gpx', 'csv', 'json'].includes(k)) { toast(t('exp.unknown')); return; }
   exportSession(session, k);
 }
 
 function renderLog() {
   const log = store.get('aw.log', []), el = $('#log-list');
-  if (!log.length) { el.innerHTML = '<p class="muted center">Aucun mouillage enregistré.</p>'; return; }
+  if (!log.length) { el.innerHTML = `<p class="muted center">${t('log.empty')}</p>`; return; }
   el.innerHTML = log.map((s, i) => `
     <div class="log-item">
       <div class="row between"><b>${fmtDate(s.droppedAt)}</b><span class="muted small">${fmtDur(((s.raisedAt ?? Date.now()) - s.droppedAt) / 1000)}</span></div>
-      <div class="small muted">Rayon ${s.radius} m · max ${fmtM(s.maxDistance)} · chaîne ${s.rodeLength} m · ${s.alarmCount || 0} alarme(s) · ${s.track.length} points</div>
+      <div class="small muted">${t('log.line', { r: fmtM(s.radius), m: fmtM(s.maxDistance), c: fmtM(s.rodeLength), a: s.alarmCount || 0, p: s.track.length })}</div>
       <div class="small mono">${fmtCoord(s.anchor)}</div>
-      <details class="small"><summary>Événements (${s.events.length})</summary>
-        ${s.events.map((e) => `<div>${new Date(e.t).toLocaleTimeString('fr-FR')} — ${e.text}</div>`).join('')}</details>
+      <details class="small"><summary>${t('log.events', { n: s.events.length })}</summary>
+        ${s.events.map((e) => `<div>${new Date(e.t).toLocaleTimeString(i18n.locale)} — ${e.text}</div>`).join('')}</details>
       <div class="row gap">
         <button class="btn" data-exp="${i}:gpx">GPX</button><button class="btn" data-exp="${i}:csv">CSV</button>
         <button class="btn" data-exp="${i}:json">JSON</button><button class="btn danger-outline" data-del="${i}">🗑</button>
@@ -1135,12 +1226,71 @@ function renderLog() {
 // ───────────────────────────── Réglages ─────────────────────────────
 
 function renderSettings() {
-  $('#set-warning-on').checked = settings.warningEnabled;
-  $('#set-night').checked = settings.nightMode;
+  $$('[data-check]').forEach((el) => { el.checked = !!settings[el.dataset.check]; });
+  $$('[data-choice]').forEach((box) => box.querySelectorAll('button').forEach((b) =>
+    b.classList.toggle('on', String(settings[box.dataset.choice]) === b.dataset.v)));
   $('#set-map').value = settings.mapLayer;
-  $('#set-seamarks').checked = settings.seamarks;
-  $('#app-version').textContent = VERSION;
+  for (const id of ['#set-lang', '#disc-lang']) $(id).value = settings.lang;
+  $('#about').textContent = t('set.about', { v: VERSION });
   $$('[data-setting]').forEach((el) => el._show?.());
+}
+
+/** Thème, couleur, taille du texte, mode nuit. */
+function applyLook() {
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme; root.dataset.color = settings.color;
+  root.style.setProperty('--fs', settings.fontScale);
+  document.body.classList.toggle('night', settings.nightMode);
+  const light = !settings.nightMode && (settings.theme === 'light' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches));
+  const meta = $('meta[name=theme-color]');
+  if (meta) meta.content =settings.nightMode ? '#000000' : light ? '#eef2f7' : '#0b1726';
+}
+
+/** Tout ce qui affiche du texte ou des unités : à refaire après un changement de langue ou d'unité. */
+function refreshAll() {
+  applyI18n();
+  renderMemoGrid();
+  $$('.stepper').forEach((el) => el._show?.());
+  $$('#screen-drop .stepper, #edit-radius, [data-setting]').forEach((el) => {
+    el.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', t(i ? 'plus' : 'minus')));
+  });
+  renderGPS(); renderCompass(); renderLogbookCard();
+  if (memoIndex != null) openMemo(memoIndex, true); // fiche ouverte, même cachée sous les réglages
+  if (screen === 'settings') renderSettings();
+  else if (screen === 'drop') renderDrop();
+  else if (screen === 'watch') renderWatch();
+  else if (screen === 'nav') renderNav();
+  else if (screen === 'log') renderLog();
+  else if (screen === 'logbook') renderLogbookList();
+  renderAlarm();
+}
+
+async function setLanguage(code) {
+  settings.lang = code; saveSettings();
+  try { await loadLang(code === 'auto' ? detectLang() : code); } catch { toast('⚠️ offline'); }
+  refreshAll();
+  if (screen === 'settings') renderSettings();
+}
+
+// Sauvegarde complète : toutes les clés aw.* du stockage local.
+function exportBackup() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k.startsWith('aw.')) data[k] = JSON.parse(localStorage.getItem(k));
+  }
+  const name = `AnchorWatch-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  shareFile(name, JSON.stringify({ app: 'AnchorWatch', format: 1, savedAt: new Date().toISOString(), data }, null, 1), 'application/json');
+}
+async function importBackup(file) {
+  try {
+    const o = JSON.parse(await file.text());
+    if (o?.app !== 'AnchorWatch' || typeof o.data !== 'object') throw new Error('format');
+    if (!confirm(t('data.importConfirm'))) return;
+    for (const [k, v] of Object.entries(o.data)) if (k.startsWith('aw.')) localStorage.setItem(k, JSON.stringify(v));
+    toast(t('data.imported'));
+    setTimeout(() => location.reload(), 800);
+  } catch { toast(t('data.bad')); }
 }
 
 function settingsChanged() {
@@ -1167,7 +1317,8 @@ const radarWatch = makeRadar($('#radar-watch'), {
 });
 
 function bind() {
-  document.body.classList.toggle('night', settings.nightMode);
+  applyLook();
+  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyLook);
   $$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
   $$('[data-back]').forEach((b) => b.addEventListener('click', back));
 
@@ -1175,7 +1326,7 @@ function bind() {
   $('#drop-cancel').addEventListener('click', () => { navStack.length = 0; go('home', false); });
   $('#drop-recapture').addEventListener('click', () => {
     const p = bestRecentPosition();
-    if (!p) return toast('Pas de position GPS précise.');
+    if (!p) return toast(t('noFix2'));
     draft.devicePos = p; draft.manualAnchor = false; recomputeDraftAnchor(); renderDrop();
   });
   $('#drop-heading').addEventListener('input', (e) => {
@@ -1183,9 +1334,9 @@ function bind() {
     draft.heading = Number.isFinite(v) ? G.normalizeDegrees(v) : null; recomputeDraftAnchor(); renderDrop();
   });
   $('#btn-compass').addEventListener('click', async () => {
-    toast('Pointez le haut du téléphone vers l’étrave…', 2500);
+    toast(t('compass.point'), 2500);
     const h = await compassHeadingNow();
-    if (h == null) return toast('Boussole indisponible : saisissez le cap.');
+    if (h == null) return toast(t('compass.typeIt'));
     $('#drop-heading').value = h; draft.heading = h; recomputeDraftAnchor(); renderDrop();
   });
   $$('#radius-mode button').forEach((b) => b.addEventListener('click', () => { settings.radiusMode = b.dataset.mode; saveSettings(); renderDrop(); }));
@@ -1197,7 +1348,7 @@ function bind() {
     draft.anchor = G.offset(draft.anchor, e, n); draft.manualAnchor = true; renderDrop();
   }));
   $('#btn-arm').addEventListener('click', () => {
-    if (!draft.anchor) return toast('Pas de position d’ancre.');
+    if (!draft.anchor) return toast(t('noAnchor'));
     arm();
   });
 
@@ -1214,7 +1365,7 @@ function bind() {
   }));
   $('#edit-done').addEventListener('click', () => {
     applyEdit(watch.session.anchor, watch.session.radius);
-    addEvent(`Mouillage modifié : rayon ${watch.session.radius} m, ancre ${fmtCoord(watch.session.anchor)}.`);
+    addEvent(t('ev.edited', { r: fmtM(watch.session.radius), p: fmtCoord(watch.session.anchor) }));
     watch.editing = false;
     $('#edit-panel').classList.add('hidden'); $('#watch-edit-hint').classList.add('hidden');
     persistActive(true); renderWatch();
@@ -1232,17 +1383,45 @@ function bind() {
     const log = store.get('aw.log', []);
     const exp = e.target.closest('[data-exp]'), del = e.target.closest('[data-del]');
     if (exp) { const [i, f] = exp.dataset.exp.split(':'); exportSession(log[+i], f); }
-    if (del && confirm('Supprimer ce mouillage du journal ?')) { log.splice(+del.dataset.del, 1); store.set('aw.log', log); renderLog(); }
+    if (del && confirm(t('log.del'))) { log.splice(+del.dataset.del, 1); store.set('aw.log', log); renderLog(); }
   });
 
   // Réglages
-  $('#set-warning-on').addEventListener('change', (e) => { settings.warningEnabled = e.target.checked; settingsChanged(); });
-  $('#set-night').addEventListener('change', (e) => {
-    settings.nightMode = e.target.checked; saveSettings(); document.body.classList.toggle('night', settings.nightMode);
+  // Cases à cocher : data-check="clé du réglage"
+  $$('[data-check]').forEach((el) => el.addEventListener('change', () => {
+    settings[el.dataset.check] = el.checked; settingsChanged();
+    if (el.dataset.check === 'nightMode') applyLook();
+    if (el.dataset.check === 'keepAwake') updateWakeLock();
+  }));
+  // Choix segmentés : data-choice="clé", boutons data-v
+  $$('[data-choice]').forEach((box) => box.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    const key = box.dataset.choice;
+    settings[key] = 'num' in box.dataset ? +b.dataset.v : b.dataset.v;
+    settingsChanged(); renderSettings();
+    if (['theme', 'color', 'fontScale'].includes(key)) { applyLook(); requestRender(); }
+    if (['uLen', 'uSpeed', 'uDist', 'coordFmt', 'headingRef'].includes(key)) refreshAll();
+    if (key === 'alarmTone') { sound.init(); }
+  }));
+  // Langue (réglages et fenêtre de premier lancement)
+  const langOptions = `<option value="auto">${'🌐'} Auto</option>` + LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+  for (const id of ['#set-lang', '#disc-lang']) {
+    $(id).innerHTML = langOptions;
+    $(id).addEventListener('change', (e) => setLanguage(e.target.value));
+  }
+  // Données
+  $('#data-export').addEventListener('click', exportBackup);
+  $('#data-import').addEventListener('click', () => $('#data-file').click());
+  $('#data-file').addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) importBackup(f); e.target.value = ''; });
+  $('#data-reset').addEventListener('click', () => {
+    if (!confirm(t('data.resetConfirm'))) return;
+    const keep = { disclaimerAccepted: true, compassGranted: settings.compassGranted, lang: settings.lang };
+    Object.assign(settings, DEFAULT_SETTINGS, keep); saveSettings();
+    applyLook(); sound.init(); refreshAll(); renderSettings(); toast(t('data.resetDone'));
   });
   // Carte
   $('#set-map').addEventListener('change', (e) => { settings.mapLayer = e.target.value; saveSettings(); });
-  $('#set-seamarks').addEventListener('change', (e) => { settings.seamarks = e.target.checked; saveSettings(); });
   $$('.radar-tools').forEach((box) => {
     const radar = box.dataset.radar === 'drop' ? radarDrop : radarWatch;
     box.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
@@ -1252,7 +1431,7 @@ function bind() {
     box.querySelector('[data-map]').addEventListener('click', () => {
       settings.mapLayer = MAP_CYCLE[(MAP_CYCLE.indexOf(settings.mapLayer) + 1) % MAP_CYCLE.length];
       saveSettings();
-      toast(settings.mapLayer === 'none' ? 'Carte masquée' : `Carte : ${MAP_LAYERS[settings.mapLayer].name}`, 1500);
+      toast(settings.mapLayer === 'none' ? t('map.hidden') : t('map.now', { n: t(settings.mapLayer === 'sat' ? 'map.satellite' : 'map.plan') }), 1500);
       requestRender();
     });
   });
@@ -1265,8 +1444,7 @@ function bind() {
   }));
 
   // Mémo : une tuile par fiche, fiches feuilletables (précédente / suivante)
-  $('#memo-grid').innerHTML = MEMO.map((p, i) => `<button class="memo-tile" data-memo="${i}">
-    <span class="ic" aria-hidden="true">${p.icon}</span><b>${p.title}</b><span>${p.sub}</span></button>`).join('');
+  renderMemoGrid();
   $('#memo-grid').addEventListener('click', (e) => { const t = e.target.closest('[data-memo]'); if (t) openMemo(+t.dataset.memo); });
   $('#memo-back').addEventListener('click', () => { navStack.length = 0; go('memo', false); });
   $('#memo-prev').addEventListener('click', (e) => openMemo(+e.currentTarget.dataset.i));
@@ -1277,36 +1455,37 @@ function bind() {
   // Carnet de bord
   $('#lb-on').addEventListener('change', (e) => {
     settings.logbookOn = e.target.checked; saveSettings();
-    if (settings.logbookOn) { addLogbookEntry('start'); setNextDue(nextSlot(Date.now())); requestWakeLock(); toast('Carnet de bord activé.', 2000); }
+    if (settings.logbookOn) { addLogbookEntry('start'); setNextDue(nextSlot(Date.now())); toast(t('lb.on'), 2000); }
+    updateWakeLock();
     renderLogbookCard();
   });
   $$('#lb-interval button').forEach((b) => b.addEventListener('click', () => {
     settings.logbookInterval = +b.dataset.min; saveSettings(); setNextDue(nextSlot(Date.now())); renderLogbookCard();
   }));
-  $('#lb-now').addEventListener('click', () => { addLogbookEntry('manual'); toast('Entrée ajoutée au carnet.', 1500); });
+  $('#lb-now').addEventListener('click', () => { addLogbookEntry('manual'); toast(t('lb.added'), 1500); });
   $('#lb-open').addEventListener('click', () => go('logbook'));
-  $('#lb-export-csv').addEventListener('click', () => (logbook.entries.length ? exportLogbookCSV() : toast('Carnet vide.')));
-  $('#lb-export-gpx').addEventListener('click', () => (logbook.entries.length ? exportLogbookGPX() : toast('Carnet vide.')));
+  $('#lb-export-csv').addEventListener('click', () => (logbook.entries.length ? exportLogbookCSV() : toast(t('lb.emptyShort'))));
+  $('#lb-export-gpx').addEventListener('click', () => (logbook.entries.length ? exportLogbookGPX() : toast(t('lb.emptyShort'))));
   $('#lb-clear').addEventListener('click', () => {
-    if (!logbook.entries.length || !confirm('Effacer tout le carnet de bord ? Pensez à l’exporter avant.')) return;
+    if (!logbook.entries.length || !confirm(t('lb.clearConfirm'))) return;
     logbook.entries = []; store.set('aw.logbook', []); renderLogbookList(); renderLogbookCard();
   });
   $('#lb-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-lb-del]');
-    if (!b || !confirm('Supprimer cette entrée ?')) return;
+    if (!b || !confirm(t('lb.delConfirm'))) return;
     logbook.entries = logbook.entries.filter((x) => x.t !== +b.dataset.lbDel);
     store.set('aw.logbook', logbook.entries); renderLogbookList(); renderLogbookCard();
   });
 
   $('#nv-trip-reset').addEventListener('click', () => {
-    if (!confirm('Remettre la distance parcourue et la vitesse max à zéro ?')) return;
+    if (!confirm(t('nv.resetConfirm'))) return;
     nav.trip = { distance: 0, since: Date.now(), maxSog: 0, ref: nav.last ? { latitude: nav.last.latitude, longitude: nav.last.longitude } : null };
     saveTrip(true); renderNav();
   });
   $('#nv-heel-zero').addEventListener('click', () => {
-    if (!heelFresh()) return toast('Pas de mesure de gîte : activez les capteurs.');
+    if (!heelFresh()) return toast(t('heel.none'));
     settings.heelOffset = nav.heel; saveSettings();
-    nav.maxPort = nav.maxStbd = 0; renderNav(); toast('Gîte remise à zéro.', 1500);
+    nav.maxPort = nav.maxStbd = 0; renderNav(); toast(t('heel.zeroed'), 1500);
   });
   $('#nv-heel-max-reset').addEventListener('click', () => { nav.maxPort = nav.maxStbd = 0; renderNav(); });
   $$('#nv-window button').forEach((b) => b.addEventListener('click', () => { settings.avgWindow = +b.dataset.win; saveSettings(); renderNav(); }));
@@ -1329,12 +1508,12 @@ function bind() {
     if (document.hidden) {
       watch.hiddenAt = Date.now(); persistActive(true); saveTrip(true);
     } else {
-      if (screen === 'nav' || settings.logbookOn) requestWakeLock();
+      wakeLock = null; updateWakeLock(); // le verrou est perdu quand la page est masquée
       setTimeout(logbookTick, 3000);
       if (watch.active) {
         const gap = watch.hiddenAt ? (Date.now() - watch.hiddenAt) / 1000 : 0;
-        if (gap > 5) { addEvent(`App en arrière-plan ${fmtDur(gap)} : surveillance interrompue.`, 'warning'); toast(`Surveillance interrompue ${fmtDur(gap)} pendant que l’app était masquée.`, 6000); }
-        requestWakeLock(); restartGPS();
+        if (gap > 5) { addEvent(t('ev.hidden', { d: fmtDur(gap) }), 'warning'); toast(t('hidden.toast', { d: fmtDur(gap) }), 6000); }
+        restartGPS();
         handleAssessment(watch.evaluator.tick(Date.now()));
       }
       watch.hiddenAt = null;
@@ -1345,7 +1524,9 @@ function bind() {
   setInterval(() => { renderGPS(); if (screen === 'drop') renderDrop(); if (screen === 'nav') renderNav(); }, 2000);
 }
 
-function init() {
+async function init() {
+  try { await loadLang(settings.lang === 'auto' ? detectLang() : settings.lang); } catch { await loadLang('fr').catch(() => {}); }
+  applyI18n();
   bind();
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1357,15 +1538,15 @@ function init() {
   else if (settings.compassGranted) document.addEventListener('pointerdown', () => startCompass(true), { once: true });
   setInterval(renderCompass, 1000); // état « indisponible » / perte du signal boussole
   setInterval(logbookTick, 5000);
-  if (settings.logbookOn) requestWakeLock();
   setTimeout(logbookTick, 3000); // rattrapage d'un créneau manqué, une fois le GPS revenu
   if (restoreActive()) {
     go('watch', false);
     startWatchLoop();
     handleAssessment(watch.evaluator.tick(Date.now()));
-    toast('Surveillance reprise. Touchez l’écran pour réactiver le son.', 6000);
+    toast(t('restored.toast'), 6000);
     document.addEventListener('pointerdown', () => sound.unlock(), { once: true });
-  } else go('home', false);
+  } else go({ nav: 'nav', memo: 'memo' }[settings.startTab] ?? 'home', false);
+  renderSettings(); // valeurs des sélecteurs de langue (aussi dans la fenêtre de premier lancement)
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 

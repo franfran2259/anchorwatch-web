@@ -1,6 +1,7 @@
 // Aide-mémoire du navigateur : balisage (AISM région A — Europe, Afrique, Asie sauf Japon/Corée/Philippines),
 // feux et marques des navires, signaux sonores, règles de barre (RIPAM / COLREG), mouillage, VHF.
-// Schémas en SVG intégré : tout fonctionne hors ligne.
+// Schémas en SVG intégré : tout fonctionne hors ligne. Textes : lang/*.js (clés m.*, lat.*, car.*…).
+import { t as T } from './i18n.js';
 
 const C = { R: '#e02b2b', G: '#22a447', Y: '#f5c518', B: '#151515', W: '#ffffff', Bu: '#2463eb' };
 
@@ -88,9 +89,9 @@ function topView({ mast = true, tricolor = false, caption }) {
   const lbl = (x, y, t, c = '#dfe7f0') => `<text x="${x}" y="${y}" fill="${c}" font-size="11" text-anchor="middle">${t}</text>`;
   return `<figure class="fig"><svg viewBox="0 0 220 210" width="220" height="210" aria-hidden="true">
     <rect width="220" height="210" rx="10" fill="#05080d"/>${s}${hull}
-    ${mast && !tricolor ? lbl(cx, 12, 'feu de mât 225°') : ''}
-    ${lbl(cx + 74, cy - 6, 'vert 112,5°', '#6fe08f')}${lbl(cx - 74, cy - 6, 'rouge 112,5°', '#ff7b7b')}
-    ${lbl(cx, 204, 'feu de poupe 135°')}
+    ${mast && !tricolor ? lbl(cx, 12, T('tv.mast')) : ''}
+    ${lbl(cx + 70, cy - 6, T('tv.green'), '#6fe08f')}${lbl(cx - 70, cy - 6, T('tv.red'), '#ff7b7b')}
+    ${lbl(cx, 204, T('tv.stern'))}
   </svg>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
 }
 
@@ -139,196 +140,164 @@ function sailboat(x, y, hdg, tackSide, color, label) {
 const scene = (inner, h = 190) => `<figure class="fig wide"><svg viewBox="0 0 300 ${h}" width="300" height="${h}" aria-hidden="true">
   <defs><marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="#dfe7f0"/></marker></defs>
   <rect width="300" height="${h}" rx="10" fill="#0d2a44"/>${inner}</svg></figure>`;
-const windArrow = (x) => `<g><line x1="${x}" y1="8" x2="${x}" y2="40" stroke="#9fd3ff" stroke-width="3" marker-end="url(#arr)"/><text x="${x + 8}" y="22" fill="#9fd3ff" font-size="11">vent</text></g>`;
+const windArrow = (x) => `<g><line x1="${x}" y1="8" x2="${x}" y2="40" stroke="#9fd3ff" stroke-width="3" marker-end="url(#arr)"/><text x="${x + 8}" y="22" fill="#9fd3ff" font-size="11">${T('ru.wind')}</text></g>`;
 
 // ───────────── Pages ─────────────
 
+const page = (id, icon, html) => ({ id, icon, html, get title() { return T(`m.${id}.t`); }, get sub() { return T(`m.${id}.s`); } });
+const card4 = () => T('card8').split(',').filter((_, i) => i % 2 === 0); // N, E, S, O dans la langue
+
 export const MEMO = [
-  {
-    id: 'lateral', icon: '🔴🟢', title: 'Balisage latéral', sub: 'Rouge à bâbord en entrant',
-    html: () => `
-      <p class="lead">Région A (France, Europe) : <b>en venant du large</b> (en rentrant au port), on laisse le <b>rouge à bâbord</b> (gauche) et le <b>vert à tribord</b> (droite).</p>
+  page('lateral', '🔴🟢', () => `
+      <p class="lead">${T('lat.lead')}</p>
       <div class="figs">
-        ${buoy({ bands: [C.R], top: 'cyl-R', light: { c: C.R }, label: '<b>Bâbord</b><br>rouge, cylindre<br>feu rouge<br>n° pairs' })}
-        ${buoy({ bands: [C.G], top: 'cone-G', light: { c: C.G }, label: '<b>Tribord</b><br>vert, cône pointe en haut<br>feu vert<br>n° impairs' })}
+        ${buoy({ bands: [C.R], top: 'cyl-R', light: { c: C.R }, label: T('lat.port') })}
+        ${buoy({ bands: [C.G], top: 'cone-G', light: { c: C.G }, label: T('lat.stbd') })}
       </div>
       ${scene(`
-        <rect x="120" y="10" width="60" height="16" rx="3" fill="#6b5a3e"/><text x="150" y="22" fill="#fff" font-size="10" text-anchor="middle">PORT</text>
+        <rect x="110" y="10" width="80" height="16" rx="3" fill="#6b5a3e"/><text x="150" y="22" fill="#fff" font-size="10" text-anchor="middle">${T('lat.harbour')}</text>
         ${[0, 1, 2].map((i) => `<rect x="${92 - i * 4}" y="${44 + i * 46}" width="10" height="16" fill="${C.R}"/><polygon points="${198 + i * 4},${60 + i * 46} ${212 + i * 4},${60 + i * 46} ${205 + i * 4},${44 + i * 46}" fill="${C.G}"/>`).join('')}
-        ${boat(150, 160, 0, '#2f80ed', 'en entrant')}
+        ${boat(150, 160, 0, '#2f80ed', T('lat.entering'))}
       `, 200)}
-      <div class="tip">Moyen mnémotechnique : <b>« Rouge à gauche en rentrant à la maison »</b>. En sortant du port, c'est l'inverse.</div>
-      <h3>Chenal préféré (bifurcation)</h3>
+      <div class="tip">${T('lat.tip')}</div>
+      <h3>${T('lat.pref')}</h3>
       <div class="figs">
-        ${buoy({ bands: [C.R, C.G, C.R], top: 'cyl-R', light: { c: C.R }, label: 'Chenal principal <b>à tribord</b><br>Fl(2+1) R' })}
-        ${buoy({ bands: [C.G, C.R, C.G], top: 'cone-G', light: { c: C.G }, label: 'Chenal principal <b>à bâbord</b><br>Fl(2+1) G' })}
+        ${buoy({ bands: [C.R, C.G, C.R], top: 'cyl-R', light: { c: C.R }, label: T('lat.prefS') })}
+        ${buoy({ bands: [C.G, C.R, C.G], top: 'cone-G', light: { c: C.G }, label: T('lat.prefP') })}
       </div>
-      <p class="small muted">La couleur dominante indique comment traiter la bouée en suivant le chenal principal.</p>`,
-  },
-  {
-    id: 'cardinal', icon: '🧭', title: 'Marques cardinales', sub: 'On passe du côté indiqué',
-    html: () => `
-      <p class="lead">Une cardinale <b>Nord</b> se passe <b>au nord</b> d'elle, une <b>Est à l'est</b>, etc. Le danger est du côté opposé.</p>
+      <p class="small muted">${T('lat.prefNote')}</p>
+      <div class="tip">${T('lat.regionB')}</div>`),
+
+  page('cardinal', '🧭', () => {
+    const [n, e, s, w] = card4();
+    return `
+      <p class="lead">${T('car.lead')}</p>
       <div class="figs four">
-        ${buoy({ bands: [C.B, C.Y], top: 'N', light: { c: '#fff', y: 54 }, label: '<b>Nord</b><br>▲▲ pointes en haut<br>noir / jaune' })}
-        ${buoy({ bands: [C.B, C.Y, C.B], top: 'E', light: { c: '#fff', y: 54 }, label: '<b>Est</b><br>◆ bases opposées<br>noir-jaune-noir' })}
-        ${buoy({ bands: [C.Y, C.B], top: 'S', light: { c: '#fff', y: 54 }, label: '<b>Sud</b><br>▼▼ pointes en bas<br>jaune / noir' })}
-        ${buoy({ bands: [C.Y, C.B, C.Y], top: 'W', light: { c: '#fff', y: 54 }, label: '<b>Ouest</b><br>⧗ pointes réunies<br>jaune-noir-jaune' })}
+        ${buoy({ bands: [C.B, C.Y], top: 'N', light: { c: '#fff' }, label: T('car.N') })}
+        ${buoy({ bands: [C.B, C.Y, C.B], top: 'E', light: { c: '#fff' }, label: T('car.E') })}
+        ${buoy({ bands: [C.Y, C.B], top: 'S', light: { c: '#fff' }, label: T('car.S') })}
+        ${buoy({ bands: [C.Y, C.B, C.Y], top: 'W', light: { c: '#fff' }, label: T('car.W') })}
       </div>
-      <div class="tip">Le <b>noir</b> est du côté où pointent les cônes : en haut (N), en bas (S), haut et bas (E), au milieu (O).</div>
-      <h3>Feux blancs scintillants : comme une horloge</h3>
+      <div class="tip">${T('car.tip')}</div>
+      <h3>${T('car.lightsH')}</h3>
       <table class="tbl">
-        <tr><th>Nord</th><td>scintillement continu</td><td>Q ou VQ</td></tr>
-        <tr><th>Est (3 h)</th><td>3 scintillements</td><td>Q(3) 10s · VQ(3) 5s</td></tr>
-        <tr><th>Sud (6 h)</th><td>6 scint. + 1 éclat long</td><td>Q(6)+LFl 15s · VQ(6)+LFl 10s</td></tr>
-        <tr><th>Ouest (9 h)</th><td>9 scintillements</td><td>Q(9) 15s · VQ(9) 10s</td></tr>
+        <tr><th>${T('car.nN')}</th><td>${T('car.dN')}</td><td>Q · VQ</td></tr>
+        <tr><th>${T('car.nE')}</th><td>${T('car.dE')}</td><td>Q(3) 10s · VQ(3) 5s</td></tr>
+        <tr><th>${T('car.nS')}</th><td>${T('car.dS')}</td><td>Q(6)+LFl 15s · VQ(6)+LFl 10s</td></tr>
+        <tr><th>${T('car.nW')}</th><td>${T('car.dW')}</td><td>Q(9) 15s · VQ(9) 10s</td></tr>
       </table>
-      <div class="rh"><span>N</span>${rhythm([0.5, 0.5], '#fff', 15)}</div>
-      <div class="rh"><span>E</span>${rhythm([0.5, 0.5, 0.5, 0.5, 0.5, 7.5], '#fff', 15)}</div>
-      <div class="rh"><span>S</span>${rhythm([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 2, 7], '#fff', 15)}</div>
-      <div class="rh"><span>O</span>${rhythm([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 6.5], '#fff', 15)}</div>
-      <p class="small muted">Échelle : 15 secondes. Le long éclat du Sud évite de le confondre avec l'Est ou l'Ouest.</p>`,
-  },
-  {
-    id: 'other-marks', icon: '⚠️', title: 'Autres marques', sub: 'Danger isolé, eaux saines, spéciale…',
-    html: () => `
+      <div class="rh"><span>${n}</span>${rhythm([0.5, 0.5], '#fff', 15)}</div>
+      <div class="rh"><span>${e}</span>${rhythm([0.5, 0.5, 0.5, 0.5, 0.5, 7.5], '#fff', 15)}</div>
+      <div class="rh"><span>${s}</span>${rhythm([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 2, 7], '#fff', 15)}</div>
+      <div class="rh"><span>${w}</span>${rhythm([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 6.5], '#fff', 15)}</div>
+      <p class="small muted">${T('car.scale')}</p>`;
+  }),
+
+  page('other', '⚠️', () => `
       <div class="figs">
-        ${buoy({ bands: [C.B, C.R, C.B], top: '2balls', light: { c: '#fff', y: 54 }, label: '<b>Danger isolé</b><br>2 boules noires<br>feu blanc Fl(2)<br>danger sous la bouée, eaux navigables autour' })}
-        ${buoy({ vbands: [C.R, C.W, C.R, C.W], top: 'ball-R', light: { c: '#fff', y: 54 }, label: '<b>Eaux saines</b><br>boule rouge<br>feu blanc Iso, Oc, LFl 10s ou Mo(A)<br>atterrissage, milieu de chenal' })}
+        ${buoy({ bands: [C.B, C.R, C.B], top: '2balls', light: { c: '#fff' }, label: T('om.isol') })}
+        ${buoy({ vbands: [C.R, C.W, C.R, C.W], top: 'ball-R', light: { c: '#fff' }, label: T('om.safe') })}
       </div>
       <div class="figs">
-        ${buoy({ bands: [C.Y], top: 'X', light: { c: C.Y }, label: '<b>Marque spéciale</b><br>croix jaune en X<br>feu jaune<br>zone réglementée, baignade, câbles…' })}
-        ${buoy({ vbands: [C.Bu, C.Y, C.Bu, C.Y, C.Bu, C.Y], top: '+', light: { c: C.Bu }, label: '<b>Nouveau danger</b><br>croix jaune droite<br>feu alterné bleu/jaune<br>épave récente, non cartographiée' })}
+        ${buoy({ bands: [C.Y], top: 'X', light: { c: C.Y }, label: T('om.special') })}
+        ${buoy({ vbands: [C.Bu, C.Y, C.Bu, C.Y, C.Bu, C.Y], top: '+', light: { c: C.Bu }, label: T('om.new') })}
       </div>
-      <div class="tip"><b>2 boules = 2 éclats</b> (danger isolé). <b>1 boule rouge</b> = eaux saines : on peut passer de tous les côtés.</div>`,
-  },
-  {
-    id: 'rhythms', icon: '💡', title: 'Rythmes des feux', sub: 'Fl, Oc, Iso, Q… sur la carte',
-    html: () => `
-      <p class="lead">Sur la carte : <b>rythme · couleur · période · portée</b>. Exemple : <b>Fl(3) G 12s 9M</b> = 3 éclats verts toutes les 12 s, visibles à 9 milles.</p>
+      <div class="tip">${T('om.tip')}</div>`),
+
+  page('rhythms', '💡', () => `
+      <p class="lead">${T('rh.lead')}</p>
       ${[
-        ['F', 'Fixe', 'lumière continue', [10, 0], C.Y],
-        ['Fl', 'Éclats', 'lumière plus courte que l’obscurité', [0.6, 4.4], C.Y],
-        ['Fl(3)', 'Éclats groupés', 'groupe de 3 éclats', [0.5, 0.7, 0.5, 0.7, 0.5, 7.1], C.Y],
-        ['LFl', 'Éclat long', 'éclat d’au moins 2 s', [2, 8], C.Y],
-        ['Oc', 'Occultations', 'lumière plus longue que l’obscurité', [3, 1], C.Y],
-        ['Iso', 'Isophase', 'lumière = obscurité', [2, 2], C.Y],
-        ['Q', 'Scintillant', '50 à 80 éclats/min', [0.5, 0.5], C.Y],
-        ['VQ', 'Scintillant rapide', '80 à 160 éclats/min', [0.25, 0.25], C.Y],
-        ['Mo(A)', 'Morse « A »', '· —', [0.5, 0.5, 1.5, 5.5], C.Y],
-        ['Fl(2+1)', 'Groupe composé', '2 éclats puis 1', [0.5, 0.6, 0.5, 1.5, 0.5, 6.4], C.Y],
-      ].map(([abbr, name, desc, seg, c]) => `<div class="rhrow"><div><b>${abbr}</b> ${name}<br><span class="small muted">${desc}</span></div>${rhythm(seg, c, 10)}</div>`).join('')}
-      <p class="small muted">Échelle : 10 secondes. Couleurs : W blanc (souvent omis), R rouge, G vert, Y jaune, Bu bleu. Al = alternatif (change de couleur).</p>
-      <div class="tip">Pour identifier un feu : comptez les éclats et chronométrez la période complète, du début d'un groupe au début du suivant.</div>`,
-  },
-  {
-    id: 'ship-lights', icon: '🚢', title: 'Feux des navires', sub: 'Moteur, voilier, au mouillage',
-    html: () => `
-      <p class="lead">De nuit, ce qu'on voit indique <b>le type de navire et sa direction</b> : vert seul = il montre son flanc tribord ; rouge et vert = il vient droit sur vous.</p>
+        ['F', 'rh.F', 'rh.Fd', [10, 0]],
+        ['Fl', 'rh.Fl', 'rh.Fld', [0.6, 4.4]],
+        ['Fl(3)', 'rh.Fl3', 'rh.Fl3d', [0.5, 0.7, 0.5, 0.7, 0.5, 7.1]],
+        ['LFl', 'rh.LFl', 'rh.LFld', [2, 8]],
+        ['Oc', 'rh.Oc', 'rh.Ocd', [3, 1]],
+        ['Iso', 'rh.Iso', 'rh.Isod', [2, 2]],
+        ['Q', 'rh.Q', 'rh.Qd', [0.5, 0.5]],
+        ['VQ', 'rh.VQ', 'rh.VQd', [0.25, 0.25]],
+        ['Mo(A)', 'rh.Mo', null, [0.5, 0.5, 1.5, 5.5]],
+        ['Fl(2+1)', 'rh.Fl21', 'rh.Fl21d', [0.5, 0.6, 0.5, 1.5, 0.5, 6.4]],
+      ].map(([abbr, name, desc, seg]) => `<div class="rhrow"><div><b>${abbr}</b> ${T(name)}<br><span class="small muted">${desc ? T(desc) : '· —'}</span></div>${rhythm(seg, C.Y, 10)}</div>`).join('')}
+      <p class="small muted">${T('rh.scale')}</p>
+      <div class="tip">${T('rh.tip')}</div>`),
+
+  page('ships', '🚢', () => `
+      <p class="lead">${T('sl.lead')}</p>
       <div class="figs">
-        ${topView({ mast: true, caption: '<b>Navire à moteur</b> &lt; 50 m<br>feu de mât + feux de côté + poupe<br>(&gt; 50 m : 2 feux de mât, l’arrière plus haut)' })}
-        ${topView({ mast: false, caption: '<b>Voilier</b> sous voiles<br>feux de côté + poupe, pas de feu de mât' })}
+        ${topView({ mast: true, caption: T('sl.power') })}
+        ${topView({ mast: false, caption: T('sl.sail') })}
       </div>
       <div class="figs">
-        ${topView({ mast: false, tricolor: true, caption: '<b>Voilier &lt; 20 m</b> : feu tricolore en tête de mât possible (jamais au moteur)' })}
-        ${lights(['W'], '<b>Au mouillage</b><br>1 feu blanc tout horizon (&gt; 50 m : 2)')}
+        ${topView({ mast: false, tricolor: true, caption: T('sl.tri') })}
+        ${lights(['W'], T('sl.anch'))}
       </div>
-      <div class="tip"><b>Voilier au moteur = navire à moteur</b> : feu de mât allumé, et de jour un <b>cône pointe en bas</b>.</div>
+      <div class="tip">${T('sl.tip')}</div>
       <table class="tbl">
-        <tr><th>Vous voyez</th><th>Il est…</th></tr>
-        <tr><td>🟢 vert seul</td><td>il vous montre son tribord : il va de votre gauche vers votre droite</td></tr>
-        <tr><td>🔴 rouge seul</td><td>il vous montre son bâbord : il va de votre droite vers votre gauche. S'il est sur votre tribord, <b>c'est à vous de manœuvrer</b></td></tr>
-        <tr><td>🔴🟢 rouge + vert</td><td>droit devant, il vient vers vous</td></tr>
-        <tr><td>⚪ blanc seul</td><td>vous voyez son arrière (ou un navire au mouillage)</td></tr>
-        <tr><td>⚪ au-dessus de ⚪</td><td>navire à moteur &gt; 50 m : l'écart entre les deux blancs montre son cap</td></tr>
+        <tr><th>${T('sl.see')}</th><th>${T('sl.is')}</th></tr>
+        ${['g', 'r', 'rg', 'w', 'ww'].map((k) => `<tr><td>${T('sl.' + k)}</td><td>${T('sl.' + k + 'd')}</td></tr>`).join('')}
       </table>
       <div class="figs">
-        ${shapes(['ball'], '<b>De jour, au mouillage</b> : 1 boule noire à l’avant')}
-        ${shapes(['coneDown'], '<b>Voilier au moteur</b> : cône pointe en bas')}
-      </div>`,
-  },
-  {
-    id: 'special-lights', icon: '🎣', title: 'Feux et marques particuliers', sub: 'Pêche, non maître, échoué…',
-    html: () => `
-      <p class="lead">Feux <b>tout horizon</b> superposés (la nuit) et <b>marques noires</b> (le jour). S'ils font route, ils montrent aussi feux de côté et de poupe.</p>
+        ${shapes(['ball'], T('sl.dayAnch'))}
+        ${shapes(['coneDown'], T('sl.motorSail'))}
+      </div>`),
+
+  page('special', '🎣', () => `
+      <p class="lead">${T('sp.lead')}</p>
       ${[
-        [['G', 'W'], [], ['coneDown', 'coneUp'], 'Chalutier', 'vert sur blanc · de jour 2 cônes pointes réunies (sablier)', 'Moyen mnémo : « <b>vert sur blanc, chalut traînant</b> »'],
-        [['R', 'W'], [], ['coneDown', 'coneUp'], 'Pêche (filets, lignes…)', 'rouge sur blanc · de jour sablier', '« <b>rouge sur blanc, pêcheur dedans</b> »'],
-        [['R', 'R'], [], ['ball', 'ball'], 'Non maître de sa manœuvre', '2 rouges · de jour 2 boules', 'Panne de barre, d’hélice… <b>s’écarter</b>'],
-        [['R', 'W', 'R'], [], ['ball', 'diamond', 'ball'], 'Capacité de manœuvre restreinte', 'rouge-blanc-rouge · de jour boule-losange-boule', 'Dragage, travaux sous-marins, ravitaillement'],
-        [['R', 'R', 'R'], [], ['cyl'], 'Handicapé par son tirant d’eau', '3 rouges · de jour 1 cylindre', 'Ne peut pas quitter le chenal : ne pas le gêner'],
-        [['W', 'R'], [], [], 'Pilote en service', 'blanc sur rouge', '« <b>blanc sur rouge, pilote à bord</b> »'],
-        [['W', 'W'], [], ['diamond'], 'Remorqueur', '2 feux de mât (3 si remorque > 200 m) + feu jaune au-dessus du feu de poupe', 'De jour : losange si la remorque dépasse 200 m'],
-        [['R', 'R', 'W'], [], ['ball', 'ball', 'ball'], 'Échoué', '2 rouges + feu(x) de mouillage · de jour 3 boules', ''],
-      ].map(([l, , s, t, d, tip]) => `<div class="pair">
+        [['G', 'W'], ['coneDown', 'coneUp'], 'trawl'],
+        [['R', 'W'], ['coneDown', 'coneUp'], 'fish'],
+        [['R', 'R'], ['ball', 'ball'], 'nuc'],
+        [['R', 'W', 'R'], ['ball', 'diamond', 'ball'], 'ram'],
+        [['R', 'R', 'R'], ['cyl'], 'cbd'],
+        [['W', 'R'], [], 'pilot'],
+        [['W', 'W'], ['diamond'], 'tow'],
+        [['R', 'R', 'W'], ['ball', 'ball', 'ball'], 'aground'],
+      ].map(([l, s, k]) => {
+        const tip = T(`sp.${k}T`) === `sp.${k}T` ? '' : T(`sp.${k}T`);
+        return `<div class="pair">
           ${lights(l)}${s.length ? shapes(s) : '<div class="fig-empty"></div>'}
-          <div><b>${t}</b><br><span class="small">${d}</span>${tip ? `<br><span class="small muted">${tip}</span>` : ''}</div></div>`).join('')}`,
-  },
-  {
-    id: 'sounds', icon: '🔊', title: 'Signaux sonores', sub: 'Manœuvres et brume',
-    html: () => `
-      <p class="lead">${snd('s')} bref ≈ 1 s · ${snd('l')} long ≈ 4 à 6 s</p>
-      <h3>Navires en vue l'un de l'autre</h3>
+          <div><b>${T('sp.' + k)}</b><br><span class="small">${T(`sp.${k}D`)}</span>${tip ? `<br><span class="small muted">${tip}</span>` : ''}</div></div>`;
+      }).join('')}`),
+
+  page('sounds', '🔊', () => `
+      <p class="lead">${snd('s')} ${T('so.short')} · ${snd('l')} ${T('so.long')}</p>
+      <h3>${T('so.h1')}</h3>
       <table class="tbl">
-        <tr><td>${snd('s')}</td><td>Je viens sur <b>tribord</b></td></tr>
-        <tr><td>${snd('ss')}</td><td>Je viens sur <b>bâbord</b></td></tr>
-        <tr><td>${snd('sss')}</td><td>Je <b>bats en arrière</b></td></tr>
-        <tr><td>${snd('sssss')}</td><td><b>Doute</b> sur vos intentions / danger (5 brefs au moins)</td></tr>
-        <tr><td>${snd('l')}</td><td>Approche d'un coude ou d'un obstacle masquant</td></tr>
-        <tr><td>${snd('lls')}</td><td>Chenal étroit : je vous rattrape par <b>tribord</b></td></tr>
-        <tr><td>${snd('llss')}</td><td>Chenal étroit : je vous rattrape par <b>bâbord</b></td></tr>
-        <tr><td>${snd('lsls')}</td><td>Accord du navire rattrapé</td></tr>
+        ${['s', 'ss', 'sss', 'sssss', 'l', 'lls', 'llss', 'lsls'].map((c) => `<tr><td>${snd(c)}</td><td>${T('so.' + c)}</td></tr>`).join('')}
       </table>
-      <h3>Visibilité réduite (brume)</h3>
+      <h3>${T('so.h2')}</h3>
       <table class="tbl">
-        <tr><td>${snd('l')}</td><td>Navire à moteur faisant route — toutes les 2 min max</td></tr>
-        <tr><td>${snd('ll')}</td><td>Navire à moteur stoppé (sans erre) — toutes les 2 min</td></tr>
-        <tr><td>${snd('lss')}</td><td><b>Voilier</b>, pêche, non maître, capacité restreinte, tirant d'eau, remorqueur — toutes les 2 min</td></tr>
-        <tr><td>${snd('lsss')}</td><td>Navire remorqué</td></tr>
-        <tr><td>🔔 5 s</td><td><b>Au mouillage</b> : cloche rapide 5 s chaque minute (+ possible ${snd('sls')} pour avertir)</td></tr>
-        <tr><td>🔔 3+5+3</td><td>Échoué : 3 coups distincts, cloche 5 s, 3 coups</td></tr>
+        ${['l', 'll', 'lss', 'lsss'].map((c) => `<tr><td>${snd(c)}</td><td>${T('so.f' + c)}</td></tr>`).join('')}
+        <tr><td>🔔 5 s</td><td>${T('so.bell', { s: snd('sls') })}</td></tr>
+        <tr><td>🔔 3+5+3</td><td>${T('so.aground')}</td></tr>
       </table>
-      <div class="tip">Bateau de moins de 12 m : pas obligé d'avoir ces signaux, mais il doit pouvoir émettre <b>un signal sonore efficace</b> au moins toutes les 2 minutes (corne de brume).</div>`,
-  },
-  {
-    id: 'rules', icon: '↔️', title: 'Règles de barre', sub: 'Qui s’écarte ?',
-    html: () => `
-      <h3>Priorités (règle 18)</h3>
-      <ol class="prio">
-        <li><b>Non maître de sa manœuvre</b> · capacité restreinte</li>
-        <li><b>Handicapé par son tirant d'eau</b> (ne pas le gêner)</li>
-        <li><b>Pêche</b> (engins en action)</li>
-        <li><b>Voilier</b> sous voiles seules</li>
-        <li><b>Navire à moteur</b></li>
-      </ol>
-      <p class="small">Chacun s'écarte de ceux qui sont <b>au-dessus</b> de lui dans la liste. Le navire qui <b>rattrape</b> s'écarte toujours, quel qu'il soit.</p>
-      <h3>Deux navires à moteur</h3>
-      ${scene(`${boat(90, 150, 0, C.R, 'je m’écarte')}${boat(210, 80, -90, C.G, 'privilégié')}
-        <text x="150" y="20" fill="#dfe7f0" font-size="12" text-anchor="middle">Croisement : celui qui voit l'autre</text>
-        <text x="150" y="36" fill="#dfe7f0" font-size="12" text-anchor="middle">sur son <tspan fill="#6fe08f">tribord</tspan> s'écarte</text>`)}
+      <div class="tip">${T('so.tip')}</div>`),
+
+  page('rules', '↔️', () => `
+      <h3>${T('ru.h1')}</h3>
+      <ol class="prio">${[1, 2, 3, 4, 5].map((i) => `<li>${T('ru.p' + i)}</li>`).join('')}</ol>
+      <p class="small">${T('ru.p')}</p>
+      <h3>${T('ru.h2')}</h3>
+      ${scene(`${boat(90, 150, 0, C.R, T('ru.giveway'))}${boat(210, 80, -90, C.G, T('ru.standon'))}
+        <text x="150" y="20" fill="#dfe7f0" font-size="12" text-anchor="middle">${T('ru.cross1')}</text>
+        <text x="150" y="36" fill="#dfe7f0" font-size="12" text-anchor="middle">${T('ru.cross2')}</text>`)}
       ${scene(`${boat(150, 160, 0, C.R, '')}${boat(150, 50, 180, C.R, '')}
-        <text x="150" y="105" fill="#dfe7f0" font-size="12" text-anchor="middle">Face à face : chacun vient sur tribord</text>`, 200)}
-      <div class="tip">De nuit : si vous voyez le <b>feu rouge</b> de l'autre (il est sur votre tribord), <b>c'est vous qui manœuvrez</b>.</div>
-      <h3>Deux voiliers</h3>
+        <text x="150" y="105" fill="#dfe7f0" font-size="12" text-anchor="middle">${T('ru.head')}</text>`, 200)}
+      <div class="tip">${T('ru.tip')}</div>
+      <h3>${T('ru.h3')}</h3>
       ${scene(`${windArrow(150)}
-        ${sailboat(95, 120, 50, 'bd', C.R, 'bâbord amures : s’écarte')}${sailboat(215, 120, -50, 'td', C.G, 'tribord amures')}`)}
+        ${sailboat(85, 120, 50, 'bd', C.R, T('ru.portTack'))}${sailboat(220, 120, -50, 'td', C.G, T('ru.stbdTack'))}`)}
       ${scene(`${windArrow(40)}
-        ${sailboat(125, 62, 100, 'bd', C.R, 'au vent : s’écarte')}${sailboat(175, 128, 100, 'bd', C.G, 'sous le vent')}`)}
-      <ul class="small">
-        <li><b>Amures différentes</b> : bâbord amures (vent reçu à gauche) s'écarte.</li>
-        <li><b>Mêmes amures</b> : celui qui est au vent s'écarte.</li>
-        <li>Bâbord amures, vous ne savez pas les amures de l'autre au vent : écartez-vous.</li>
-      </ul>
-      <div class="tip">Manœuvrez <b>tôt et franchement</b> (grand changement de cap visible), jamais en coupant la route devant l'autre. En chenal étroit, un voilier ou un bateau &lt; 20 m ne doit pas gêner les navires qui ne peuvent naviguer que dans le chenal.</div>`,
-  },
-  {
-    id: 'anchoring', icon: '⚓', title: 'Mouillage', sub: 'Longueur de chaîne, signaux',
-    html: () => `
-      <h3>Quelle longueur filer ?</h3>
-      <p>Hauteur d'eau à prendre en compte = <b>sonde + marée montante à venir + hauteur du davier</b>.</p>
+        ${sailboat(125, 62, 100, 'bd', C.R, T('ru.windward'))}${sailboat(175, 128, 100, 'bd', C.G, T('ru.leeward'))}`)}
+      <ul class="small">${[1, 2, 3].map((i) => `<li>${T('ru.l' + i)}</li>`).join('')}</ul>
+      <div class="tip">${T('ru.tip2')}</div>`),
+
+  page('anchoring', '⚓', () => `
+      <h3>${T('an.h1')}</h3>
+      <p>${T('an.p')}</p>
       <table class="tbl">
-        <tr><th>Tout chaîne</th><td>au moins <b>3 ×</b> la hauteur (5 × par vent fort)</td></tr>
-        <tr><th>Câblot + chaîne</th><td>au moins <b>5 ×</b> la hauteur (7 × par vent fort)</td></tr>
+        <tr><th>${T('an.chain')}</th><td>${T('an.chainV')}</td></tr>
+        <tr><th>${T('an.rope')}</th><td>${T('an.ropeV')}</td></tr>
       </table>
       <figure class="fig wide"><svg viewBox="0 0 300 150" width="300" height="150" aria-hidden="true">
         <rect width="300" height="150" rx="10" fill="#0d2a44"/><rect y="40" width="300" height="110" fill="#123d61"/>
@@ -338,47 +307,33 @@ export const MEMO = [
         <text x="30" y="124" font-size="16">⚓</text>
         <line x1="272" y1="44" x2="272" y2="130" stroke="#f5a524" stroke-width="1.5" marker-end="url(#a2)" marker-start="url(#a2)"/>
         <defs><marker id="a2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="#f5a524"/></marker></defs>
-        <text x="266" y="90" fill="#f5a524" font-size="11" text-anchor="end">hauteur</text>
-        <text x="150" y="146" fill="#fff" font-size="11" text-anchor="middle">la chaîne doit tirer à l’horizontale sur l’ancre</text>
+        <text x="266" y="90" fill="#f5a524" font-size="11" text-anchor="end">${T('an.height')}</text>
+        <text x="150" y="146" fill="#fff" font-size="11" text-anchor="middle">${T('an.pull')}</text>
       </svg></figure>
-      <h3>Cercle d'évitage</h3>
-      <p class="small">Le bateau tourne autour de l'ancre : rayon ≈ longueur filée + longueur du bateau. Laissez autant d'espace aux voisins, qui n'ont pas forcément la même longueur filée. L'outil <b>Mouiller l'ancre</b> le calcule pour vous.</p>
-      <h3>Signaux au mouillage</h3>
-      <div class="figs">${shapes(['ball'], 'Jour : boule noire')}${lights(['W'], 'Nuit : feu blanc tout horizon')}</div>
-      <div class="tip"><b>Vérifier la tenue</b> : quelques minutes en arrière au moteur, puis des alignements à terre (deux amers l'un derrière l'autre) : s'ils se décalent, l'ancre chasse.</div>
-      <ul class="small">
-        <li>Évitez chenaux, zones de câbles et de mouillage interdit (marques jaunes, carte).</li>
-        <li>Vérifiez la météo : une bascule de vent peut vous mettre à la côte.</li>
-        <li>Préparez un plan de départ de nuit (feu de mouillage, lampe, moteur prêt).</li>
-      </ul>`,
-  },
-  {
-    id: 'vhf', icon: '📻', title: 'VHF et urgence', sub: 'MAYDAY, PAN PAN, CROSS',
-    html: () => `
+      <h3>${T('an.h2')}</h3>
+      <p class="small">${T('an.p2')}</p>
+      <h3>${T('an.h3')}</h3>
+      <div class="figs">${shapes(['ball'], T('an.day'))}${lights(['W'], T('an.night'))}</div>
+      <div class="tip">${T('an.tip')}</div>
+      <ul class="small">${[1, 2, 3].map((i) => `<li>${T('an.l' + i)}</li>`).join('')}</ul>`),
+
+  page('vhf', '📻', () => `
       <div class="sos">
-        <div><b>Canal 16</b><span>veille, détresse, appel</span></div>
-        <div><b>196</b><span>CROSS depuis un téléphone (France)</span></div>
-        <div><b>112</b><span>urgence européenne</span></div>
+        <div><b>VHF 16</b><span>${T('v.16')}</span></div>
+        <div><b>196</b><span>${T('v.196')}</span></div>
+        <div><b>112</b><span>${T('v.112')}</span></div>
       </div>
-      <h3>🔴 MAYDAY — détresse</h3>
-      <p class="small">Danger grave et imminent pour le navire ou les personnes (voie d'eau, incendie, homme à la mer…). Si votre VHF a l'ASN : <b>bouton rouge DISTRESS 5 s</b>, puis message vocal sur le 16.</p>
+      <h3>${T('v.mH')}</h3>
+      <p class="small">${T('v.mP')}</p>
       <ol class="script">
         <li><b>MAYDAY, MAYDAY, MAYDAY</b></li>
-        <li>Ici <i>[nom du bateau ×3]</i> (indicatif, MMSI)</li>
-        <li><b>MAYDAY</b> <i>[nom du bateau]</i></li>
-        <li><b>Position</b> (lat/long ou relèvement et distance d'un point connu)</li>
-        <li><b>Nature</b> de la détresse</li>
-        <li><b>Assistance</b> demandée</li>
-        <li><b>Nombre de personnes</b> à bord</li>
-        <li>Autres infos (radeau, balise, bateau : longueur, couleur)</li>
-        <li><b>À vous</b></li>
+        ${[2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<li>${T('v.s' + i)}</li>`).join('')}
       </ol>
-      <h3>🟠 PAN PAN — urgence</h3>
-      <p class="small">Problème sérieux sans danger immédiat (avarie de moteur près des cailloux, blessé…). Même déroulé : « <b>PAN PAN</b> ×3, à tous, ici… ».</p>
-      <h3>🟡 SÉCURITÉ</h3>
-      <p class="small">Avis aux navigateurs : objet dérivant, avis météo… « <b>SÉCURITÉ</b> ×3 ».</p>
-      <div class="tip">Parlez lentement, épelez le nom si besoin, et <b>gardez la position à portée</b> : elle est affichée sur l'écran d'accueil de l'app (GPS).</div>
-      <h3>Alphabet</h3>
-      <p class="small alpha">Alfa · Bravo · Charlie · Delta · Echo · Foxtrot · Golf · Hotel · India · Juliett · Kilo · Lima · Mike · November · Oscar · Papa · Quebec · Romeo · Sierra · Tango · Uniform · Victor · Whiskey · X-ray · Yankee · Zulu</p>`,
-  },
+      <h3>${T('v.pH')}</h3>
+      <p class="small">${T('v.pP')}</p>
+      <h3>${T('v.sH')}</h3>
+      <p class="small">${T('v.sP')}</p>
+      <div class="tip">${T('v.tip')}</div>
+      <h3>${T('v.alpha')}</h3>
+      <p class="small alpha">Alfa · Bravo · Charlie · Delta · Echo · Foxtrot · Golf · Hotel · India · Juliett · Kilo · Lima · Mike · November · Oscar · Papa · Quebec · Romeo · Sierra · Tango · Uniform · Victor · Whiskey · X-ray · Yankee · Zulu</p>`),
 ];

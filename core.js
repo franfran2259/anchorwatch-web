@@ -178,11 +178,11 @@ export function computeSwingRadius(input) {
 
   let horizontal = 0;
   if (rode > vertical) horizontal = Math.sqrt(rode * rode - vertical * vertical);
-  else warnings.push({ kind: 'insufficientRode', message: `Chaîne insuffisante : la hauteur davier → fond est de ${vertical.toFixed(1)} m.` });
+  else warnings.push({ kind: 'insufficientRode', value: vertical, message: `Chaîne insuffisante : la hauteur davier → fond est de ${vertical.toFixed(1)} m.` });
 
   const scope = vertical > 0 ? rode / vertical : Infinity;
   if (rode > vertical && scope < RECOMMENDED_MIN_SCOPE) {
-    warnings.push({ kind: 'shortScope', message: `Touage faible (${scope.toFixed(1)}:1). Recommandé : 3:1 minimum en chaîne, 5:1 par vent fort.` });
+    warnings.push({ kind: 'shortScope', value: scope, message: `Touage faible (${scope.toFixed(1)}:1). Recommandé : 3:1 minimum en chaîne, 5:1 par vent fort.` });
   }
   const raw = (horizontal + deviceToBow) * (1 + marginFraction) + fixedMargin;
   return { verticalHeight: vertical, horizontalReach: horizontal, scopeRatio: scope, radius: Math.max(Math.ceil(raw - 1e-9), 1), warnings };
@@ -432,15 +432,16 @@ export function shouldKeepTrackPoint(last, p, minIntervalS = 5, minDistanceM = 2
 const xml = (s) => String(s).replace(/[<>&'"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[ch]));
 const iso = (t) => new Date(t).toISOString();
 
-export function exportGPX(session) {
+/** L : libellés traduits facultatifs { anchorage, anchor, desc, swing }. */
+export function exportGPX(session, L = {}) {
   const a = session.anchor;
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">',
-    `  <metadata><name>${xml(session.name ?? 'Mouillage')}</name><time>${iso(session.droppedAt)}</time></metadata>`,
-    `  <wpt lat="${a.latitude.toFixed(7)}" lon="${a.longitude.toFixed(7)}"><time>${iso(session.droppedAt)}</time><name>Ancre</name>` +
-      `<desc>Rayon ${session.radius} m, chaîne ${session.rodeLength ?? '?'} m</desc></wpt>`,
-    '  <trk><name>Évitage</name><trkseg>',
+    `  <metadata><name>${xml(session.name ?? L.anchorage ?? 'Mouillage')}</name><time>${iso(session.droppedAt)}</time></metadata>`,
+    `  <wpt lat="${a.latitude.toFixed(7)}" lon="${a.longitude.toFixed(7)}"><time>${iso(session.droppedAt)}</time><name>${xml(L.anchor ?? 'Ancre')}</name>` +
+      `<desc>${xml(L.desc ?? `Rayon ${session.radius} m, chaîne ${session.rodeLength ?? '?'} m`)}</desc></wpt>`,
+    `  <trk><name>${xml(L.swing ?? 'Évitage')}</name><trkseg>`,
   ];
   for (const p of session.track ?? []) {
     lines.push(`    <trkpt lat="${p.latitude.toFixed(7)}" lon="${p.longitude.toFixed(7)}"><time>${iso(p.timestamp)}</time>` +

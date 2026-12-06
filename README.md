@@ -34,8 +34,20 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
 - **Onglet Mémo** (hors ligne, avec schémas) : balisage latéral, cardinales, autres marques,
   rythmes des feux, feux des navires, feux et marques particuliers, signaux sonores, règles de barre,
   mouillage, VHF et urgence (MAYDAY, PAN PAN, CROSS 196). Contenu dans `memo.js`.
-- **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**. Mode nuit rouge.
+- **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**.
 - **Reprise automatique** de la surveillance si la page est rechargée.
+- **11 langues** : français, anglais, espagnol, portugais, néerlandais, italien, danois, finnois,
+  suédois, japonais et chinois. La langue est détectée automatiquement et peut être changée dans les
+  réglages ou dès l'écran d'avertissement. Le mémo est traduit, schémas compris.
+- **Réglages** :
+  - apparence : thème sombre, clair ou automatique, 6 couleurs, 4 tailles de texte, mode nuit rouge ;
+  - unités : longueurs en m ou ft, vitesse en nd, km/h ou m/s, distance en NM ou km, coordonnées en
+    degrés-minutes, DMS ou décimales ;
+  - cap magnétique ou vrai, avec saisie de la déclinaison ;
+  - son de l'alarme (sirène, bips, corne de brume) et vibration ;
+  - onglet de démarrage et écran toujours allumé ;
+  - **sauvegarde et restauration** de toutes les données dans un fichier JSON, pour changer de
+    téléphone.
 
 ## ⚠️ Limites (à lire)
 
@@ -86,6 +98,9 @@ python3 -m http.server 8000         # puis http://localhost:8000
 Fichiers :
 - `core.js` : moteur pur (géodésie Vincenty, rayon, machine à états d'alarme, dérive, exports) ;
 - `app.js` : interface, GPS, son, persistance ;
+- `i18n.js` et `lang/*.js` : traductions (`lang/fr.js` est la référence ; une clé absente retombe
+  sur le français) ;
+- `memo.js` : fiches du mémo et schémas SVG ;
 - `sw.js` : cache hors ligne.
 
 Les données restent dans le `localStorage` de l'appareil.
