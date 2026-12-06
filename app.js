@@ -3,7 +3,7 @@ import * as G from './core.js';
 import { MEMO } from './memo.js';
 import { t, tn, i18n, LANGS, loadLang, detectLang, applyI18n } from './i18n.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -30,6 +30,8 @@ const DEFAULT_SETTINGS = {
   uLen: 'm', uSpeed: 'kn', uDist: 'nm', coordFmt: 'dm',
   headingRef: 'mag', declination: 0,
   alarmTone: 'siren', vibrate: true,
+  // 1.6 : style voilier ou bateau à moteur
+  boatType: 'sail',
 };
 const settings = { ...DEFAULT_SETTINGS, ...store.get('aw.settings', {}) };
 const saveSettings = () => store.set('aw.settings', settings);
@@ -181,7 +183,7 @@ async function requestWakeLock() {
 function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = null; }
 function showWakeWarning(on) { $('#wake-warning').classList.toggle('hidden', !on); }
 /** Écran allumé : surveillance, carnet, onglet Navigation, ou réglage « toujours ». */
-const wantWake = () => watch.active || settings.logbookOn || settings.keepAwake || screen === 'nav';
+const wantWake = () => watch.active || mob.active || settings.logbookOn || settings.keepAwake || ['nav', 'guide'].includes(screen);
 function updateWakeLock() { if (wantWake()) { if (!wakeLock) requestWakeLock(); } else releaseWakeLock(); }
 
 // ───────────────────────────── GPS ─────────────────────────────
@@ -216,6 +218,8 @@ function onPosition(pos) {
   navIngest(s);
   if (watch.active) watchIngest(s);
   else if (screen === 'drop') renderDrop();
+  if (screen === 'guide') renderGuide();
+  renderMobBtn();
 }
 
 function onPositionError(err) {
@@ -373,6 +377,7 @@ function requestRender() {
     if (screen === 'drop') renderDrop();
     else if (screen === 'watch' && watch.active) drawWatchRadar();
     else if (screen === 'nav') renderNav();
+    else if (screen === 'guide') renderGuide();
   }), 120);
 }
 
@@ -519,10 +524,13 @@ function renderNav() {
   $('#nv-trip-since').textContent = t('nv.since', { d: fmtDate(nav.trip.since) });
   $('#avg-note').textContent = t('avg.note', { ref: refLabel() });
   for (const b of $$('#nv-window button')) b.classList.toggle('on', +b.dataset.win === settings.avgWindow);
-  const h = heelFresh() ? nav.heel - settings.heelOffset : null;
-  drawHeelGauge($('#heel-gauge'), h);
-  $('#nv-heel-port').textContent = heelFresh() || nav.maxPort ? `${Math.round(nav.maxPort)}°` : '—';
-  $('#nv-heel-stbd').textContent = heelFresh() || nav.maxStbd ? `${Math.round(nav.maxStbd)}°` : '—';
+  if (settings.boatType !== 'motor') { // gîte : voilier seulement
+    const h = heelFresh() ? nav.heel - settings.heelOffset : null;
+    drawHeelGauge($('#heel-gauge'), h);
+    $('#nv-heel-port').textContent = heelFresh() || nav.maxPort ? `${Math.round(nav.maxPort)}°` : '—';
+    $('#nv-heel-stbd').textContent = heelFresh() || nav.maxStbd ? `${Math.round(nav.maxStbd)}°` : '—';
+  }
+  renderWpCard();
   renderLogbookCard();
 }
 
@@ -551,7 +559,7 @@ function openMemo(i, renderOnly = false) {
 
 const logbook = { entries: store.get('aw.logbook', []), nextDue: store.get('aw.lbNext', null) };
 const lbNote = (e) => (e.kind === 'late' ? `${t('lb.k.late')}, ${t('lb.due', { t: fmtTime(e.due) })}`
-  : e.kind === 'start' || e.kind === 'manual' ? t('lb.k.' + e.kind) : '');
+  : ['start', 'manual', 'mob'].includes(e.kind) ? t('lb.k.' + e.kind) : '');
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
 
 function nextSlot(after) {
@@ -621,7 +629,7 @@ function renderLogbookList() {
         <span>${t('lb.heading')} <b>${e.heading == null ? '—' : fmtDeg(e.heading)}</b></span>
         <span>COG <b>${e.cog == null ? '—' : fmtDeg(e.cog)}</b></span>
         <span>SOG <b>${lbSog(e)}</b></span>
-        <span>${t('heel')} <b>${e.heel == null ? '—' : fmtHeel(e.heel)}</b></span>
+        ${settings.boatType === 'motor' ? '' : `<span>${t('heel')} <b>${e.heel == null ? '—' : fmtHeel(e.heel)}</b></span>`}
         <span>${t('lb.dist')} <b>${lbDist(e)}</b></span>
       </div>
       <button data-lb-del="${e.t}" aria-label="${t('lb.delEntry')}">✕</button>
@@ -663,6 +671,217 @@ ${pts.map((e) => `    <trkpt lat="${e.lat}" lon="${e.lon}"><time>${new Date(e.t)
   shareFile(`${t('lb.file')}-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
 }
 
+// ───────────────────────────── Points GPS ─────────────────────────────
+// Points enregistrés d'un toucher (coin de pêche, mouillage, danger…), avec guidage par flèche.
+
+const WP_ICON = { fish: '🎣', anchor: '⚓', danger: '⚠️', other: '📍', mob: '🆘' };
+const wpts = store.get('aw.wpts', []);
+const saveWpts = () => store.set('aw.wpts', wpts);
+const wpPos = (w) => ({ latitude: w.lat, longitude: w.lon });
+/** Dernière position GPS si elle a moins de `age` ms. */
+const freshFix = (age = 15000) => (gps.last && Date.now() - gps.last.timestamp < age ? gps.last : null);
+/** Distance courte en m/ft, longue en NM/km. */
+const fmtRange = (m) => (m == null ? '—' : m < 1000 ? fmtM(m) : fmtDist(m));
+/** Relèvement vrai → affiché selon la référence choisie (magnétique ou vrai). */
+const shownBearing = (b) => (settings.headingRef === 'true' ? b : (b - settings.declination + 360) % 360);
+
+function rangeTo(p) {
+  const f = freshFix();
+  if (!f || !p) return null;
+  return { d: G.distance(f, p), b: G.normalizeDegrees(G.initialBearing(f, p)), acc: f.accuracy };
+}
+
+function addWaypoint(cat) {
+  const p = bestRecentPosition() || freshFix(30000);
+  if (!p) { toast(t('wp.noFix')); return null; }
+  const n = wpts.filter((w) => w.cat === cat).length + 1;
+  const w = { id: Date.now(), cat, name: `${t('wp.cat.' + cat)} ${n}`,
+    lat: +p.latitude.toFixed(6), lon: +p.longitude.toFixed(6), acc: Math.round(p.accuracy), t: Date.now() };
+  wpts.push(w); saveWpts();
+  navigator.vibrate?.(60);
+  toast(t('wp.saved', { n: w.name }), 2500);
+  renderWpCard();
+  return w;
+}
+
+function renderWpCard() {
+  $('#wp-open').textContent = t('wp.open', { n: wpts.length });
+  let best = null;
+  for (const w of wpts) { const r = rangeTo(wpPos(w)); if (r && (!best || r.d < best.r.d)) best = { w, r }; }
+  $('#wp-nearest').textContent = best ? t('wp.nearest', { n: best.w.name, d: fmtRange(best.r.d) }) : '';
+}
+
+function renderWpList() {
+  const el = $('#wp-list');
+  if (!wpts.length) { el.innerHTML = `<p class="muted center">${t('wp.empty')}</p>`; return; }
+  el.innerHTML = [...wpts].reverse().map((w) => {
+    const r = rangeTo(wpPos(w));
+    return `<div class="wp-item">
+      <span class="ic" aria-hidden="true">${WP_ICON[w.cat] ?? '📍'}</span>
+      <span class="nm">${xml(w.name)}</span>
+      <span class="go">
+        <button class="primary" data-wp-go="${w.id}" aria-label="${t('wp.guide')}">➜</button>
+        <button data-wp-ren="${w.id}" aria-label="${t('wp.rename')}">✏️</button>
+        <button data-wp-del="${w.id}" aria-label="🗑">🗑</button>
+      </span>
+      <span class="small muted"><span class="dist">${r ? `<b>${fmtRange(r.d)}</b> · ${fmtDeg(shownBearing(r.b))}` : ''}</span>
+        <span class="mono">${fmtCoord(wpPos(w))}</span> · ${fmtDate(w.t)}</span>
+    </div>`;
+  }).join('');
+}
+
+function exportWaypointsGPX() {
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="AnchorWatch Web" xmlns="http://www.topografix.com/GPX/1/1">
+${wpts.map((w) => `  <wpt lat="${w.lat}" lon="${w.lon}"><time>${new Date(w.t).toISOString()}</time><name>${xml(w.name)}</name><desc>${xml(t('wp.cat.' + w.cat))} ±${w.acc} m</desc><type>${w.cat}</type></wpt>`).join('\n')}
+</gpx>`;
+  shareFile(`${t('wp.file')}-${new Date().toISOString().slice(0, 10)}.gpx`, gpx, 'application/gpx+xml');
+}
+
+// ───────────────────────────── Guidage et homme à la mer ─────────────────────────────
+// La flèche indique la direction de la cible par rapport à l'avant du bateau : d'après la
+// boussole (haut du téléphone vers l'avant), sinon d'après la route GPS, sinon par rapport au nord.
+
+const mob = { active: false, ...store.get('aw.mob', {}) };
+const guide = { kind: null, id: null };
+
+function openGuide(kind, id = null) { guide.kind = kind; guide.id = id; go('guide'); }
+function guideTarget() {
+  if (guide.kind === 'mob') return mob.active && mob.lat != null ? { latitude: mob.lat, longitude: mob.lon } : null;
+  const w = wpts.find((x) => x.id === guide.id);
+  return w ? wpPos(w) : null;
+}
+function guideRef() {
+  if (compass.fresh) return { h: trueHeading(), k: 'gd.refCompass' };
+  if (nav.cog != null && nav.sog >= 0.5 && freshFix(10000)) return { h: nav.cog, k: 'gd.refCog' };
+  return { h: null, k: 'gd.refNorth' };
+}
+
+function drawGuideArrow(canvas, rel, north, color, arrived) {
+  const dpr = devicePixelRatio, S = Math.round((canvas.clientWidth || 300) * dpr);
+  if (canvas.width !== S) canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d'), c = S / 2, R = S / 2 - 8 * dpr;
+  const css = getComputedStyle(document.body), col = (v) => css.getPropertyValue(v).trim();
+  ctx.clearRect(0, 0, S, S);
+  ctx.fillStyle = col('--card'); ctx.beginPath(); ctx.arc(c, c, R, 0, 2 * Math.PI); ctx.fill();
+  // Couronne graduée, tournée pour que N indique le nord
+  ctx.save(); ctx.translate(c, c); ctx.rotate((-north * Math.PI) / 180);
+  for (let d = 0; d < 360; d += 10) {
+    const a = (d * Math.PI) / 180, big = d % 90 === 0, r0 = R - (big ? 16 : 8) * dpr;
+    ctx.strokeStyle = col(big ? '--text' : '--muted'); ctx.lineWidth = (big ? 2.5 : 1) * dpr;
+    ctx.beginPath(); ctx.moveTo(r0 * Math.sin(a), -r0 * Math.cos(a)); ctx.lineTo(R * Math.sin(a), -R * Math.cos(a)); ctx.stroke();
+  }
+  ctx.fillStyle = col('--danger'); ctx.font = `800 ${16 * dpr}px -apple-system, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(t('card8').split(',')[0], 0, -R + 28 * dpr);
+  ctx.restore();
+  // Repère de l'avant du bateau
+  ctx.fillStyle = col('--muted'); ctx.beginPath();
+  ctx.moveTo(c, 2 * dpr); ctx.lineTo(c - 9 * dpr, 18 * dpr); ctx.lineTo(c + 9 * dpr, 18 * dpr); ctx.fill();
+  if (rel == null) {
+    ctx.fillStyle = col('--muted'); ctx.font = `700 ${40 * dpr}px -apple-system, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', c, c);
+    return;
+  }
+  if (arrived) {
+    ctx.strokeStyle = color; ctx.lineWidth = 6 * dpr;
+    ctx.beginPath(); ctx.arc(c, c, R * 0.35, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(c, c, R * 0.12, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
+    return;
+  }
+  // Grosse flèche
+  ctx.save(); ctx.translate(c, c); ctx.rotate((rel * Math.PI) / 180);
+  const L = R * 0.72, W = R * 0.3;
+  ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * dpr; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -L); ctx.lineTo(W, -L + W * 1.2); ctx.lineTo(W * 0.38, -L + W * 1.2); ctx.lineTo(W * 0.38, L * 0.6);
+  ctx.lineTo(-W * 0.38, L * 0.6); ctx.lineTo(-W * 0.38, -L + W * 1.2); ctx.lineTo(-W, -L + W * 1.2); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function renderGuide() {
+  if (screen !== 'guide') return;
+  const isMob = guide.kind === 'mob', w = isMob ? null : wpts.find((x) => x.id === guide.id);
+  if (!isMob && !w) { back(); return; }
+  $('#guide-title').textContent = isMob ? 'MOB' : `${WP_ICON[w.cat] ?? '📍'} ${w.name}`;
+  for (const id of ['#mob-banner', '#mob-tips', '#mob-end']) $(id).classList.toggle('hidden', !isMob);
+  const target = guideTarget(), r = rangeTo(target), ref = guideRef();
+  const arrived = r && r.d <= Math.max(10, r.acc);
+  const rel = r ? (ref.h == null ? r.b : r.b - ref.h) : null;
+  drawGuideArrow($('#guide-arrow'), rel, ref.h ?? 0, isMob ? '#e0221b' : getComputedStyle(document.body).getPropertyValue('--primary').trim(), arrived);
+  $('#gd-dist').textContent = r ? fmtRange(r.d) : '—';
+  $('#gd-bearing').textContent = r ? fmtHeading(shownBearing(r.b)) : '—';
+  let note = !target ? t(isMob ? 'mob.noFix' : 'wp.noFix') : !r ? t('noFix2') : arrived ? t('gd.arrived') : t(ref.k);
+  // Arrivée estimée : vitesse de rapprochement (composante de la SOG vers la cible)
+  if (r && !arrived && nav.cog != null && nav.sog > 0.3) {
+    const closing = nav.sog * Math.cos(((nav.cog - r.b) * Math.PI) / 180);
+    if (closing > 0.2) note += ` · ${t('gd.eta', { d: fmtDur(r.d / closing) })}`;
+  }
+  $('#gd-ref').textContent = note;
+  $('#gd-pos-label').textContent = isMob ? t('mob.pos') : t('csv.pos');
+  $('#gd-pos').textContent = target ? fmtCoord(target) : '—';
+  const at = isMob ? mob.t : w.t;
+  $('#gd-time').textContent = `${fmtDate(at)}${(isMob ? mob.acc : w.acc) != null ? ` · ±${Math.round((isMob ? mob.acc : w.acc) * lenK())} ${lenU()}` : ''}`;
+  if (isMob) $('#mob-since').textContent = t('mob.since', { d: fmtDur((Date.now() - mob.t) / 1000) });
+}
+
+function renderMobBtn() {
+  document.body.classList.toggle('mob-on', mob.active);
+  const r = mob.active ? rangeTo(mob.lat != null ? { latitude: mob.lat, longitude: mob.lon } : null) : null;
+  $('#mob-btn-dist').textContent = r ? fmtRange(r.d) : '';
+}
+
+function triggerMOB() {
+  const p = gps.last; // position la plus récente, même imprécise : chaque seconde compte
+  Object.assign(mob, { active: true, t: Date.now(), lat: p ? +p.latitude.toFixed(6) : null, lon: p ? +p.longitude.toFixed(6) : null,
+    acc: p ? Math.round(p.accuracy) : null });
+  store.set('aw.mob', mob);
+  if (p) {
+    wpts.push({ id: mob.t, cat: 'mob', name: `MOB ${fmtTime(mob.t)}`, lat: mob.lat, lon: mob.lon, acc: mob.acc, t: mob.t });
+    saveWpts();
+  }
+  addLogbookEntry('mob');
+  if (!p || Date.now() - p.timestamp > 30000) toast(t('mob.noFix'), 8000);
+  navigator.vibrate?.([400, 150, 400, 150, 400]);
+  sound.beep();
+  renderMobBtn(); updateWakeLock();
+  navStack.length = 0;
+  openGuide('mob');
+}
+
+function endMOB() {
+  if (!confirm(t('mob.endConfirm'))) return;
+  mob.active = false; store.del('aw.mob');
+  renderMobBtn(); updateWakeLock();
+  navStack.length = 0;
+  go(watch.active ? 'watch' : 'nav', false);
+}
+
+/** Bouton MOB : appui maintenu 1 s (évite un déclenchement accidentel), simple toucher si déjà actif. */
+function bindMobButton() {
+  const b = $('#mob-btn');
+  let start = 0, raf = 0;
+  const reset = () => { cancelAnimationFrame(raf); start = 0; b.style.setProperty('--hold', '0%'); };
+  const step = () => {
+    const p = (performance.now() - start) / 1000;
+    b.style.setProperty('--hold', `${Math.min(100, p * 100)}%`);
+    if (p >= 1) { reset(); triggerMOB(); return; }
+    raf = requestAnimationFrame(step);
+  };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sound.unlock(); // geste : autorise le bip sur iOS
+    if (mob.active) { openGuide('mob'); return; }
+    start = performance.now(); raf = requestAnimationFrame(step);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => {
+    if (start && performance.now() - start < 1000) toast(t('mob.hold'), 2000);
+    reset();
+  });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
 // ───────────────────────────── Navigation ─────────────────────────────
 
 let screen = 'home';
@@ -670,8 +889,11 @@ const navStack = [];
 function go(name, push = true) {
   if (push && screen !== name) navStack.push(screen);
   screen = name;
-  for (const s of ['home', 'drop', 'watch', 'nav', 'memo', 'memo-page', 'logbook', 'log', 'settings']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  for (const s of ['home', 'drop', 'watch', 'nav', 'memo', 'memo-page', 'logbook', 'log', 'settings', 'wpts', 'guide']) $(`#screen-${s}`).classList.toggle('hidden', s !== name);
+  document.body.classList.toggle('on-guide', name === 'guide');
   if (name === 'logbook') renderLogbookList();
+  if (name === 'wpts') renderWpList();
+  if (name === 'guide') renderGuide();
   // Barre d'onglets sur les écrans principaux
   const tab = { home: 'anchor', watch: 'anchor', nav: 'nav', memo: 'memo', 'memo-page': 'memo' }[name];
   document.body.classList.toggle('has-tabbar', !!tab);
@@ -909,7 +1131,12 @@ function drawRadar(r, { anchor, radius, warnRadius, boat, track, editing }) {
     ctx.fillStyle = night ? col('--text') : '#fff'; ctx.strokeStyle = col('--primary'); ctx.lineWidth = 3 * dpr;
     if (compass.fresh) { // bateau orienté selon la boussole (cap vrai : la carte est au nord vrai)
       ctx.save(); ctx.translate(bx, by); ctx.rotate((trueHeading() * Math.PI) / 180);
-      ctx.beginPath(); ctx.moveTo(0, -13 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 5 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr); ctx.closePath();
+      ctx.beginPath();
+      if (settings.boatType === 'motor') { // coque de vedette : étrave pointue, tableau arrière droit
+        ctx.moveTo(0, -14 * dpr); ctx.quadraticCurveTo(7 * dpr, -6 * dpr, 7 * dpr, 2 * dpr); ctx.lineTo(7 * dpr, 10 * dpr);
+        ctx.lineTo(-7 * dpr, 10 * dpr); ctx.lineTo(-7 * dpr, 2 * dpr); ctx.quadraticCurveTo(-7 * dpr, -6 * dpr, 0, -14 * dpr);
+      } else { ctx.moveTo(0, -13 * dpr); ctx.lineTo(8 * dpr, 9 * dpr); ctx.lineTo(0, 5 * dpr); ctx.lineTo(-8 * dpr, 9 * dpr); }
+      ctx.closePath();
       ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill(); ctx.restore();
     } else {
       ctx.beginPath(); ctx.arc(bx, by, 7 * dpr, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
@@ -1241,6 +1468,10 @@ function applyLook() {
   root.dataset.theme = settings.theme; root.dataset.color = settings.color;
   root.style.setProperty('--fs', settings.fontScale);
   document.body.classList.toggle('night', settings.nightMode);
+  // Style voilier ou moteur : icônes, carte de gîte masquée en moteur
+  const motor = settings.boatType === 'motor';
+  document.body.classList.toggle('motor', motor);
+  $$('.boat-ic').forEach((el) => { el.textContent = motor ? '🚤' : '⛵'; });
   const light = !settings.nightMode && (settings.theme === 'light' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches));
   const meta = $('meta[name=theme-color]');
   if (meta) meta.content =settings.nightMode ? '#000000' : light ? '#eef2f7' : '#0b1726';
@@ -1254,7 +1485,9 @@ function refreshAll() {
   $$('#screen-drop .stepper, #edit-radius, [data-setting]').forEach((el) => {
     el.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', t(i ? 'plus' : 'minus')));
   });
-  renderGPS(); renderCompass(); renderLogbookCard();
+  renderGPS(); renderCompass(); renderLogbookCard(); renderWpCard(); renderMobBtn();
+  if (screen === 'wpts') renderWpList();
+  if (screen === 'guide') renderGuide();
   if (memoIndex != null) openMemo(memoIndex, true); // fiche ouverte, même cachée sous les réglages
   if (screen === 'settings') renderSettings();
   else if (screen === 'drop') renderDrop();
@@ -1403,6 +1636,7 @@ function bind() {
     if (['theme', 'color', 'fontScale'].includes(key)) { applyLook(); requestRender(); }
     if (['uLen', 'uSpeed', 'uDist', 'coordFmt', 'headingRef'].includes(key)) refreshAll();
     if (key === 'alarmTone') { sound.init(); }
+    if (key === 'boatType') { applyLook(); refreshAll(); }
   }));
   // Langue (réglages et fenêtre de premier lancement)
   const langOptions = `<option value="auto">${'🌐'} Auto</option>` + LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
@@ -1452,6 +1686,23 @@ function bind() {
 
   // Navigation
   $('#nv-sensors-on').addEventListener('click', () => startCompass(true));
+  // Points GPS : un toucher sur une catégorie enregistre la position
+  $('#wp-cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) addWaypoint(b.dataset.cat); });
+  $('#wp-open').addEventListener('click', () => go('wpts'));
+  $('#wp-export').addEventListener('click', () => (wpts.length ? exportWaypointsGPX() : toast(t('wp.empty'))));
+  $('#wp-list').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-wp-go]'), r = e.target.closest('[data-wp-ren]'), d = e.target.closest('[data-wp-del]');
+    const w = wpts.find((x) => x.id === +(g ?? r ?? d)?.dataset[g ? 'wpGo' : r ? 'wpRen' : 'wpDel']);
+    if (!w) return;
+    if (g) { startCompass(true); openGuide('wp', w.id); }
+    if (r) { const n = prompt(t('wp.rename'), w.name); if (n?.trim()) { w.name = n.trim().slice(0, 60); saveWpts(); renderWpList(); } }
+    if (d && confirm(t('wp.del'))) { wpts.splice(wpts.indexOf(w), 1); saveWpts(); renderWpList(); renderWpCard(); }
+  });
+  // Guidage et MOB
+  bindMobButton();
+  $('#guide-back').addEventListener('click', back);
+  $('#mob-end').addEventListener('click', endMOB);
+  $('#guide-arrow').addEventListener('click', () => startCompass(true));
   // Carnet de bord
   $('#lb-on').addEventListener('change', (e) => {
     settings.logbookOn = e.target.checked; saveSettings();
@@ -1521,7 +1772,10 @@ function bind() {
   });
   window.addEventListener('pagehide', () => { persistActive(true); saveTrip(true); });
   window.addEventListener('resize', () => { resizeRadar(radarDrop); resizeRadar(radarWatch); if (screen === 'drop') renderDrop(); if (screen === 'watch') renderWatch(); if (screen === 'nav') renderNav(); });
-  setInterval(() => { renderGPS(); if (screen === 'drop') renderDrop(); if (screen === 'nav') renderNav(); }, 2000);
+  setInterval(() => {
+    renderGPS(); renderMobBtn();
+    if (screen === 'drop') renderDrop(); if (screen === 'nav') renderNav(); if (screen === 'guide') renderGuide();
+  }, 2000);
 }
 
 async function init() {
@@ -1546,6 +1800,8 @@ async function init() {
     toast(t('restored.toast'), 6000);
     document.addEventListener('pointerdown', () => sound.unlock(), { once: true });
   } else go({ nav: 'nav', memo: 'memo' }[settings.startTab] ?? 'home', false);
+  renderMobBtn();
+  if (mob.active) openGuide('mob'); // MOB en cours au rechargement : on y retourne directement
   renderSettings(); // valeurs des sélecteurs de langue (aussi dans la fenêtre de premier lancement)
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

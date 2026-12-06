@@ -166,7 +166,7 @@ body.night .radar-tools button { background: rgba(40,0,0,.8); color: var(--text)
 .lb-entry .vals span b { font-weight: 700; }
 .lb-entry .pos { grid-column: 2 / 4; }
 .lb-entry button { background: none; color: var(--muted); padding: 0 4px; }
-body.has-tabbar .screen { padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
+body.has-tabbar .screen { padding-bottom: calc(env(safe-area-inset-bottom) + 164px); } /* place pour le bouton MOB */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; grid-template-columns: 1fr 1fr 1fr;
   background: var(--card); border-top: 1px solid var(--card-2); padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px);
@@ -219,5 +219,36 @@ select { background: var(--card-2); color: var(--text); border: 0; border-radius
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 70;
   background: #fff; color: #000; padding: 10px 16px; border-radius: 12px; font-weight: 600; max-width: 90vw; box-shadow: 0 4px 18px rgba(0,0,0,.4);
 }
+body.motor .sail-only { display: none !important; }
+
+/* Points GPS */
+.wp-cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.wp-cats button { background: var(--card-2); color: var(--text); border-radius: 12px; padding: 8px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.wp-cats button span { font-size: calc(24px * var(--fs)); }
+.wp-cats button em { font-style: normal; font-size: calc(12px * var(--fs)); font-weight: 600; }
+.wp-cats button:active { background: var(--primary); color: #fff; }
+.wp-item { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; }
+.wp-item .ic { font-size: calc(26px * var(--fs)); grid-row: span 2; }
+.wp-item .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.wp-item .go { grid-row: span 2; display: flex; gap: 4px; }
+.wp-item .go button { background: var(--card-2); color: var(--text); border-radius: 10px; min-width: 40px; height: 40px; padding: 0 8px; font-weight: 700; }
+.wp-item .go button.primary { background: var(--primary); color: #fff; }
+.wp-item .dist { font-variant-numeric: tabular-nums; }
+
+/* Guidage */
+.guide-arrow { width: min(100%, 360px); aspect-ratio: 1; align-self: center; display: block; }
+.mob-banner { background: var(--danger); color: #fff; border-radius: var(--radius); padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; font-size: calc(18px * var(--fs)); animation: mobpulse 1.2s ease-in-out infinite alternate; }
+@keyframes mobpulse { from { opacity: 1; } to { opacity: .75; } }
+.mob-btn {
+  position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 84px); z-index: 45; display: none;
+  width: 66px; height: 66px; border-radius: 50%; background: var(--danger); color: #fff; border: 3px solid #fff;
+  box-shadow: 0 4px 14px rgba(0,0,0,.45); flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+  background-image: conic-gradient(rgba(255,255,255,.45) var(--hold, 0%), transparent 0);
+}
+.mob-btn b { font-size: calc(17px * var(--fs)); letter-spacing: .02em; }
+.mob-btn span { font-size: calc(11px * var(--fs)); font-weight: 700; }
+body.has-tabbar .mob-btn, body.mob-on .mob-btn { display: flex; }
+body.mob-on .mob-btn { animation: mobpulse .8s ease-in-out infinite alternate; width: 76px; height: 76px; }
+body.on-guide .mob-btn { display: none; }
 .log-item { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .log-item .row.gap button { flex: 1; }

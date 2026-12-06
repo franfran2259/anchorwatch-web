@@ -155,7 +155,7 @@
   <!-- ═════ Navigation ═════ -->
   <main id="screen-nav" class="screen hidden">
     <header class="topbar">
-      <h1>⛵ <span data-i18n="tab.nav"></span></h1>
+      <h1><span class="boat-ic">⛵</span> <span data-i18n="tab.nav"></span></h1>
       <div class="topbar-actions">
         <button class="icon-btn" data-go="log" data-i18n-aria="a.log">📒</button>
         <button class="icon-btn" data-go="settings" data-i18n-aria="a.settings">⚙️</button>
@@ -168,6 +168,27 @@
       <div class="stat big"><span><span data-i18n="nv.cogAvg"></span> <i id="nv-avg-win"></i></span><b id="nv-cog-avg">—</b></div>
       <div class="stat"><span data-i18n="nv.sogAvg"></span><b id="nv-sog-avg">—</b></div>
       <div class="stat"><span data-i18n="nv.sogMax"></span><b id="nv-sog-max">—</b></div>
+    </section>
+    <section class="card sail-only" id="heel-card">
+      <div class="row between">
+        <span class="label" data-i18n="heel"></span>
+        <span class="row gap"><button class="small-btn" id="nv-heel-zero" data-i18n="heel.zero"></button><button class="small-btn" id="nv-heel-max-reset" data-i18n="heel.clear"></button></span>
+      </div>
+      <canvas id="heel-gauge" class="heel-gauge"></canvas>
+      <div class="row between small"><span><span data-i18n="heel.maxPort"></span> <b id="nv-heel-port">—</b></span><span><span data-i18n="heel.maxStbd"></span> <b id="nv-heel-stbd">—</b></span></div>
+      <button class="btn" id="nv-sensors-on" data-i18n="sensors.on"></button>
+      <div class="muted small" data-i18n-html="heel.help"></div>
+    </section>
+    <section class="card" id="wp-card">
+      <div class="row between"><b>📍 <span data-i18n="wp.title"></span></b><span class="muted small" id="wp-nearest"></span></div>
+      <span class="muted small" data-i18n="wp.save"></span>
+      <div class="wp-cats" id="wp-cats">
+        <button data-cat="fish"><span>🎣</span><em data-i18n="wp.cat.fish"></em></button>
+        <button data-cat="anchor"><span>⚓</span><em data-i18n="wp.cat.anchor"></em></button>
+        <button data-cat="danger"><span>⚠️</span><em data-i18n="wp.cat.danger"></em></button>
+        <button data-cat="other"><span>📍</span><em data-i18n="wp.cat.other"></em></button>
+      </div>
+      <button class="btn" id="wp-open" data-i18n="wp.open"></button>
     </section>
     <section class="card">
       <div class="row between">
@@ -187,16 +208,6 @@
         <button class="btn" id="lb-now" style="flex:1" data-i18n="lb.now"></button>
         <button class="btn" id="lb-open" style="flex:1" data-i18n="lb.open"></button>
       </div>
-    </section>
-    <section class="card" id="heel-card">
-      <div class="row between">
-        <span class="label" data-i18n="heel"></span>
-        <span class="row gap"><button class="small-btn" id="nv-heel-zero" data-i18n="heel.zero"></button><button class="small-btn" id="nv-heel-max-reset" data-i18n="heel.clear"></button></span>
-      </div>
-      <canvas id="heel-gauge" class="heel-gauge"></canvas>
-      <div class="row between small"><span><span data-i18n="heel.maxPort"></span> <b id="nv-heel-port">—</b></span><span><span data-i18n="heel.maxStbd"></span> <b id="nv-heel-stbd">—</b></span></div>
-      <button class="btn" id="nv-sensors-on" data-i18n="sensors.on"></button>
-      <div class="muted small" data-i18n-html="heel.help"></div>
     </section>
     <section class="card">
       <div class="row between"><span class="label" data-i18n="avg.over"></span>
@@ -227,6 +238,40 @@
       <button class="btn" id="memo-prev"></button>
       <button class="btn" id="memo-next"></button>
     </div>
+  </main>
+
+  <!-- ═════ Points GPS ═════ -->
+  <main id="screen-wpts" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" data-back data-i18n="back"></button><h2 data-i18n="wp.title"></h2><span class="spacer"></span>
+    </header>
+    <div class="row gap">
+      <button class="btn" id="wp-export" style="flex:1" data-i18n="wp.gpx"></button>
+    </div>
+    <div id="wp-list"></div>
+  </main>
+
+  <!-- ═════ Guidage (point ou MOB) ═════ -->
+  <main id="screen-guide" class="screen hidden">
+    <header class="topbar">
+      <button class="text-btn" id="guide-back" data-i18n="back"></button><h2 id="guide-title"></h2><span class="spacer"></span>
+    </header>
+    <div id="mob-banner" class="mob-banner hidden">
+      <b data-i18n="mob.title"></b><span id="mob-since"></span>
+    </div>
+    <canvas id="guide-arrow" class="guide-arrow"></canvas>
+    <section class="stats">
+      <div class="stat big"><span data-i18n="gd.dist"></span><b id="gd-dist">—</b></div>
+      <div class="stat big"><span data-i18n="gd.bearing"></span><b id="gd-bearing">—</b></div>
+    </section>
+    <p class="muted small center" id="gd-ref"></p>
+    <section class="card">
+      <span class="label" id="gd-pos-label"></span>
+      <b class="mono" id="gd-pos"></b>
+      <span class="muted small" id="gd-time"></span>
+    </section>
+    <div id="mob-tips" class="card hint hidden" data-i18n-html="mob.tips"></div>
+    <button class="big-btn danger hidden" id="mob-end" data-i18n="mob.end"></button>
   </main>
 
   <!-- ═════ Carnet de bord ═════ -->
@@ -260,8 +305,11 @@
       <div class="row between"><label for="set-lang" class="label">🌐 <span data-i18n="set.lang"></span></label><select id="set-lang"></select></div>
       <div class="row between"><span class="label" data-i18n="set.startTab"></span>
         <div class="segmented three" data-choice="startTab">
-          <button data-v="anchor">⚓</button><button data-v="nav">⛵</button><button data-v="memo">📖</button>
+          <button data-v="anchor">⚓</button><button data-v="nav" class="boat-ic">⛵</button><button data-v="memo">📖</button>
         </div></div>
+      <div class="row between"><span class="label" data-i18n="set.boat"></span>
+        <div class="segmented" data-choice="boatType"><button data-v="sail">⛵ <span data-i18n="boat.sail"></span></button><button data-v="motor">🚤 <span data-i18n="boat.motor"></span></button></div></div>
+      <p class="muted small" style="margin:0" data-i18n="set.boatNote"></p>
       <div class="row between"><label for="set-awake" class="label" data-i18n="set.keepAwake"></label><input type="checkbox" id="set-awake" data-check="keepAwake"></div>
     </section>
     <section class="card">
@@ -384,9 +432,11 @@
 
   <nav id="tabbar" class="tabbar" data-i18n-aria="tabs">
     <button data-tab="anchor"><span aria-hidden="true">⚓</span><em data-i18n="tab.anchor"></em></button>
-    <button data-tab="nav"><span aria-hidden="true">⛵</span><em data-i18n="tab.nav"></em></button>
+    <button data-tab="nav"><span aria-hidden="true" class="boat-ic">⛵</span><em data-i18n="tab.nav"></em></button>
     <button data-tab="memo"><span aria-hidden="true">📖</span><em data-i18n="tab.memo"></em></button>
   </nav>
+
+  <button id="mob-btn" class="mob-btn" data-i18n-aria="mob.aria"><b>MOB</b><span id="mob-btn-dist"></span></button>
 
   <div id="toast" class="toast hidden" role="status"></div>
   <script type="module" src="app.js"></script>

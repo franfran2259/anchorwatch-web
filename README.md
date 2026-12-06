@@ -34,6 +34,15 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
 - **Onglet Mémo** (hors ligne, avec schémas) : balisage latéral, cardinales, autres marques,
   rythmes des feux, feux des navires, feux et marques particuliers, signaux sonores, règles de barre,
   mouillage, VHF et urgence (MAYDAY, PAN PAN, CROSS 196). Contenu dans `memo.js`.
+- **Points GPS** (onglet Navigation) : un toucher enregistre la position comme coin de pêche,
+  mouillage, danger ou point. Liste avec distance et relèvement, renommage, export GPX, et guidage
+  par flèche vers le point choisi.
+- **Homme à la mer (MOB)** : bouton rouge, à maintenir 1 s. Il enregistre la position de la chute
+  et affiche une grande flèche vers elle, avec la distance, le relèvement, le temps écoulé et les
+  consignes (bouée, MAYDAY). La flèche suit la boussole, sinon la route GPS, sinon le nord.
+  L'événement est noté dans le carnet de bord, et la procédure reprend si la page est rechargée.
+- **Style voilier ou bateau à moteur** (réglages) : en moteur, la gîte est masquée et le bateau est
+  dessiné en vedette.
 - **Journal** des 30 derniers mouillages, export **GPX / CSV / JSON**.
 - **Reprise automatique** de la surveillance si la page est rechargée.
 - **11 langues** : français, anglais, espagnol, portugais, néerlandais, italien, danois, finnois,
