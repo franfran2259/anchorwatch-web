@@ -33,7 +33,13 @@ JavaScript (`core.js`) et couvert par les mêmes tests.
   Export CSV (tableur) et GPX (carte).
 - **Onglet Mémo** (hors ligne, avec schémas) : balisage latéral, cardinales, autres marques,
   rythmes des feux, feux des navires, feux et marques particuliers, signaux sonores, règles de barre,
-  mouillage, VHF et urgence (MAYDAY, PAN PAN, CROSS 196). Contenu dans `memo.js`.
+  mouillage, VHF et urgence (MAYDAY, PAN PAN, CROSS 196), **tailles minimales de pêche de loisir**
+  (poissons, crustacés, coquillages ; Atlantique-Manche et Méditerranée, d'après l'arrêté du
+  26 octobre 2012 modifié, version du 14 janvier 2026 : à revérifier, des arrêtés locaux peuvent être
+  plus stricts). Contenu dans `memo.js`.
+- **Fenêtre d'installation** : sur iPhone et Android, une fenêtre explique à l'ouverture comment
+  ajouter l'app à l'écran d'accueil (au plus une fois par jour, « Ne plus afficher » possible ; aussi
+  dans les réglages). Sur Android avec Chrome, un bouton « Installer maintenant » lance l'installation.
 - **Points GPS** (onglet Navigation) : un toucher enregistre la position comme coin de pêche,
   mouillage, danger ou point. Liste avec distance et relèvement, renommage, export GPX, et guidage
   par flèche vers le point choisi.

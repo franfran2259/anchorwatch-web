@@ -1,6 +1,6 @@
 // Service worker : met l'app en cache pour un fonctionnement 100 % hors ligne.
 // Changer CACHE à chaque publication pour que les iPhone récupèrent la nouvelle version.
-const CACHE = 'anchorwatch-web-v1.8.0';
+const CACHE = 'anchorwatch-web-v1.9.0';
 // Tuiles de carte : cache séparé, conservé d'une version à l'autre.
 const TILES = 'anchorwatch-tiles';
 const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'tiles.openseamap.org'];

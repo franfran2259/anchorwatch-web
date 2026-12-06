@@ -4,7 +4,7 @@ import { MEMO } from './memo.js';
 import { BOATS } from './boats.js';
 import { t, tn, i18n, LANGS, loadLang, detectLang, applyI18n } from './i18n.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -2151,6 +2151,58 @@ async function setLanguage(code) {
   if (screen === 'settings') renderSettings();
 }
 
+// ───────────── Installation sur l'écran d'accueil ─────────────
+// iOS : pas d'installation par script, on explique Partager › Sur l'écran d'accueil.
+// Android (Chrome, Edge, Samsung Internet) : le navigateur propose beforeinstallprompt → bouton « Installer ».
+const ua = navigator.userAgent;
+const isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /android/i.test(ua);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); installEvt = e;
+  $('#in-native').classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  installEvt = null; settings.installDismissed = true; saveSettings();
+  $('#install').classList.add('hidden'); toast(t('in.installed'), 4000);
+});
+function setInstallOS(os) {
+  $('#in-ios').classList.toggle('hidden', os !== 'ios');
+  $('#in-android').classList.toggle('hidden', os !== 'android');
+  $$('#in-os button').forEach((b) => b.classList.toggle('on', b.dataset.os === os));
+}
+function openInstall() {
+  setInstallOS(isAndroid ? 'android' : 'ios');
+  $('#in-native').classList.toggle('hidden', !installEvt);
+  $('#in-never').checked = false;
+  $('#install').classList.remove('hidden');
+}
+/** À l'ouverture, sur téléphone, si l'app n'est pas encore installée : au plus une fois par jour. */
+function maybeShowInstall() {
+  if (isStandalone() || settings.installDismissed || !(isIOS || isAndroid)) return;
+  if (Date.now() - (settings.installShownAt ?? 0) < 86400000) return;
+  settings.installShownAt = Date.now(); saveSettings();
+  openInstall();
+}
+function bindInstall() {
+  $('#in-os').addEventListener('click', (e) => { const b = e.target.closest('[data-os]'); if (b) setInstallOS(b.dataset.os); });
+  $('#in-native').addEventListener('click', async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch {}
+    installEvt = null; $('#in-native').classList.add('hidden');
+  });
+  $('#in-close').addEventListener('click', () => {
+    if ($('#in-never').checked) { settings.installDismissed = true; saveSettings(); }
+    $('#install').classList.add('hidden');
+  });
+  $('#btn-install').addEventListener('click', () => {
+    if (isStandalone()) return toast(t('in.already'), 3000);
+    openInstall();
+  });
+}
+
 // Sauvegarde complète : toutes les clés aw.* du stockage local.
 function exportBackup() {
   const data = {};
@@ -2403,7 +2455,8 @@ function bind() {
     setTimeout(() => { if (!watch.assessment?.shouldSoundAlarm) { sound.stopAlarm(); stopVibration(); } if (!watch.active) sound.stopKeepAlive(); }, 5000);
   });
   $('#btn-disclaimer').addEventListener('click', () => $('#disclaimer').classList.remove('hidden'));
-  $('#btn-accept').addEventListener('click', () => { settings.disclaimerAccepted = true; saveSettings(); $('#disclaimer').classList.add('hidden'); });
+  $('#btn-accept').addEventListener('click', () => { settings.disclaimerAccepted = true; saveSettings(); $('#disclaimer').classList.add('hidden'); maybeShowInstall(); });
+  bindInstall();
 
   // Arrière-plan : iOS suspend la page (et le GPS). On le signale au retour.
   document.addEventListener('visibilitychange', () => {
@@ -2435,10 +2488,10 @@ async function init() {
   try { await loadLang(settings.lang === 'auto' ? detectLang() : settings.lang); } catch { await loadLang('fr').catch(() => {}); }
   applyI18n();
   bind();
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('#install-hint').classList.toggle('hidden', !(ios && !standalone));
+  // Rappel discret sur l'accueil (iPhone non installé) ; la fenêtre d'installation fait le reste.
+  $('#install-hint').classList.toggle('hidden', !(isIOS && !isStandalone()));
   if (!settings.disclaimerAccepted) $('#disclaimer').classList.remove('hidden');
+  else if (!mob.active && !store.get('aw.active', null)) maybeShowInstall(); // pas pendant une surveillance ou un MOB
   startGPS();
   // Boussole : directe sur Android ; sur iOS, au premier toucher si déjà autorisée une fois.
   if (!compass.needsPermission) startCompass(false);

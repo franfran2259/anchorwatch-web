@@ -408,6 +408,7 @@
         <div class="segmented" data-choice="boatType"><button data-v="sail">⛵ <span data-i18n="boat.sail"></span></button><button data-v="motor">🚤 <span data-i18n="boat.motor"></span></button></div></div>
       <p class="muted small" style="margin:0" data-i18n="set.boatNote"></p>
       <div class="row between"><label for="set-awake" class="label" data-i18n="set.keepAwake"></label><input type="checkbox" id="set-awake" data-check="keepAwake"></div>
+      <button class="btn" id="btn-install">📲 <span data-i18n="in.title"></span></button>
     </section>
     <section class="card">
       <h3 data-i18n="set.look"></h3>
@@ -524,6 +525,28 @@
       </ul>
       <div class="row between"><label for="disc-lang" class="label">🌐</label><select id="disc-lang"></select></div>
       <button class="big-btn primary" id="btn-accept" data-i18n="disc.ok"></button>
+    </div>
+  </div>
+
+  <!-- ═════ Installation sur l'écran d'accueil ═════ -->
+  <div id="install" class="modal hidden" role="dialog" aria-labelledby="in-title">
+    <div class="modal-box">
+      <h2 id="in-title">📲 <span data-i18n="in.title"></span></h2>
+      <p style="margin:0" data-i18n="in.why"></p>
+      <div class="segmented" id="in-os"><button data-os="ios">📱 iPhone / iPad</button><button data-os="android">🤖 Android</button></div>
+      <div id="in-ios">
+        <ol class="install-steps">
+          <li data-i18n-html="in.ios1"></li><li data-i18n-html="in.ios2"></li><li data-i18n-html="in.ios3"></li><li data-i18n-html="in.launch"></li>
+        </ol>
+      </div>
+      <div id="in-android" class="hidden">
+        <button class="big-btn primary hidden" id="in-native">📲 <span data-i18n="in.now"></span></button>
+        <ol class="install-steps">
+          <li data-i18n-html="in.and1"></li><li data-i18n-html="in.and2"></li><li data-i18n-html="in.and3"></li><li data-i18n-html="in.launch"></li>
+        </ol>
+      </div>
+      <label class="check-row small"><input type="checkbox" id="in-never"> <span data-i18n="in.never"></span></label>
+      <button class="big-btn" id="in-close" data-i18n="in.later"></button>
     </div>
   </div>
 

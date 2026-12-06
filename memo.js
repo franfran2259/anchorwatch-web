@@ -1,7 +1,7 @@
 // Aide-mémoire du navigateur : balisage (AISM région A — Europe, Afrique, Asie sauf Japon/Corée/Philippines),
 // feux et marques des navires, signaux sonores, règles de barre (RIPAM / COLREG), mouillage, VHF.
 // Schémas en SVG intégré : tout fonctionne hors ligne. Textes : lang/*.js (clés m.*, lat.*, car.*…).
-import { t as T } from './i18n.js';
+import { t as T, i18n } from './i18n.js';
 
 const C = { R: '#e02b2b', G: '#22a447', Y: '#f5c518', B: '#151515', W: '#ffffff', Bu: '#2463eb' };
 
@@ -146,6 +146,45 @@ const windArrow = (x) => `<g><line x1="${x}" y1="8" x2="${x}" y2="40" stroke="#9
 
 const page = (id, icon, html) => ({ id, icon, html, get title() { return T(`m.${id}.t`); }, get sub() { return T(`m.${id}.s`); } });
 const card4 = () => T('card8').split(',').filter((_, i) => i % 2 === 0); // N, E, S, O dans la langue
+
+// Tailles minimales de capture, pêche de loisir (France) : arrêté du 26 octobre 2012, annexe I,
+// version consolidée du 14 janvier 2026. [clé, nom latin, Atlantique-Manche-mer du Nord, Méditerranée]
+// Valeur en cm ; [valeur, clé de note] pour une précision ; null = pas de taille pour cette façade.
+const SIZES = {
+  fish: [
+    ['bar', 'Dicentrarchus labrax', 42, 30], ['daurade', 'Sparus aurata', 23, 23],
+    ['lieu', 'Pollachius pollachius', 42, null], ['cabillaud', 'Gadus morhua', 42, null],
+    ['maquereau', 'Scomber spp.', [20, 'fs.mdn30'], 18], ['sole', 'Solea spp.', 25, 24],
+    ['merlu', 'Merluccius merluccius', 27, 20], ['merlan', 'Merlangius merlangus', 27, null],
+    ['turbot', 'Scophthalmus maximus', 30, null], ['barbue', 'Scophthalmus rhombus', 30, null],
+    ['plie', 'Pleuronectes platessa', 27, null], ['sar', 'Diplodus sargus', 25, 23],
+    ['pageot', 'Pagellus bogaraveo', 40, 33], ['rouget', 'Mullus spp.', 15, 15],
+    ['chinchard', 'Trachurus spp.', 15, 15], ['mulet', 'Mugil spp.', 30, null],
+    ['congre', 'Conger conger', 60, 60], ['thon', 'Thunnus thynnus', ['fs.tuna', 'fs.tunaNote'], ['fs.tuna', 'fs.tunaNote']],
+  ],
+  crus: [
+    ['homard', 'Homarus gammarus', '9 LC', '30 LT'], ['langouste', 'Palinurus spp.', '11 LC', '9 LC'],
+    ['langoustine', 'Nephrops norvegicus', '9 LT', '7 LT'], ['tourteau', 'Cancer pagurus', 15, null],
+    ['araignee', 'Maja spp.', 12, null], ['etrille', 'Necora puber', 6.5, null], ['bouquet', 'Palaemon serratus', 5, null],
+  ],
+  shell: [
+    ['stjacques', 'Pecten spp.', 11, 10], ['huitre', 'Magallana gigas', 5, 6], ['moule', 'Mytilus edulis', 4, null],
+    ['palourde', 'Ruditapes decussatus', [4, 'fs.jap'], 3.5], ['coque', 'Cerastoderma edule', [2.7, 'fs.baule'], 2.7],
+    ['praire', 'Venus verrucosa', 4.3, 2.5], ['ormeau', 'Haliotis spp.', 9, null],
+    ['oursin', 'Paracentrotus lividus', [4, 'fs.bzh'], [5, 'fs.etang']], ['petoncle', 'Chlamys spp.', 4, null],
+    ['poulpe', 'Octopus vulgaris', '750 g', null],
+  ],
+};
+const sizeCell = (v) => {
+  if (v == null) return '<td class="muted">—</td>';
+  const [val, note] = Array.isArray(v) ? v : [v, null];
+  const txt = typeof val === 'number' ? val.toLocaleString(i18n.locale) : String(val).startsWith('fs.') ? T(val) : val;
+  return `<td><b>${txt}</b>${note ? `<br><span class="small muted">${T(note)}</span>` : ''}</td>`;
+};
+const sizeTable = (rows) => `<table class="tbl sizes">
+  <tr><th></th><th>${T('fs.atl')}</th><th>${T('fs.med')}</th></tr>
+  ${rows.map(([k, latin, a, m]) => `<tr><td>${T('fs.s.' + k)}<br><i class="small muted">${latin}</i></td>${sizeCell(a)}${sizeCell(m)}</tr>`).join('')}
+</table>`;
 
 export const MEMO = [
   page('lateral', '🔴🟢', () => `
@@ -336,4 +375,18 @@ export const MEMO = [
       <div class="tip">${T('v.tip')}</div>
       <h3>${T('v.alpha')}</h3>
       <p class="small alpha">Alfa · Bravo · Charlie · Delta · Echo · Foxtrot · Golf · Hotel · India · Juliett · Kilo · Lima · Mike · November · Oscar · Papa · Quebec · Romeo · Sierra · Tango · Uniform · Victor · Whiskey · X-ray · Yankee · Zulu</p>`),
+
+  page('sizes', '📏', () => `
+      <p class="lead">${T('fs.lead')}</p>
+      <h3>🐟 ${T('fs.fish')} <span class="small muted">(${T('fs.cm')})</span></h3>
+      ${sizeTable(SIZES.fish)}
+      <h3>🦞 ${T('fs.crus')} <span class="small muted">(${T('fs.cm')})</span></h3>
+      ${sizeTable(SIZES.crus)}
+      <h3>🐚 ${T('fs.shell')} <span class="small muted">(${T('fs.cm')})</span></h3>
+      ${sizeTable(SIZES.shell)}
+      <p class="small muted">${T('fs.dash')}</p>
+      <h3>${T('fs.measH')}</h3>
+      <ul class="small">${[1, 2, 3].map((i) => `<li>${T('fs.m' + i)}</li>`).join('')}</ul>
+      <div class="tip">${T('fs.tip')}</div>
+      <p class="small muted">${T('fs.src')}</p>`),
 ];
